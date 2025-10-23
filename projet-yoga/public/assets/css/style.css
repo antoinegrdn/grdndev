@@ -1,0 +1,36 @@
+
+
+.carousel-item img {
+    height: 500px;        /* Hauteur fixe */
+    object-fit: cover;    /* Garde un cadrage esthétique */
+}
+
+.presentation-img {
+    height: auto;
+    width: 562px;
+}
+
+p {
+    line-height: 28px;
+}
+
+.banner-wrapper {
+    position: relative;
+    display: inline-block; /* limite la taille à celle de l'image */
+}
+
+.bg-img {
+  background-size: cover;
+  background-position: center;
+  border-radius: 10px;
+  height: 400px; /* hauteur du bloc */
+}
+.banner-wrapper {
+  position: relative;
+}
+.content-img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}

@@ -1,0 +1,38 @@
+    :root {
+      --bs-primary: #00c853; /* Vert */
+      --bs-dark: #000000;
+      --bs-light: #ffffff;
+    }
+
+    html, body {
+      height: 100%;        /* hauteur 100% de la fenêtre */
+      margin: 0;           /* enlever marges par défaut */
+      display: flex;
+      flex-direction: column;
+    }
+    .content {
+      flex: 1;
+    }
+
+    .navbar {
+      background-color: var(--bs-dark);
+    }
+
+    .navbar-brand, .nav-link {
+      color: var(--bs-light) !important;
+    }
+
+    .nav-link:hover {
+      color: var(--bs-primary) !important;
+    }
+
+    .product-card img {
+        height: 225px;
+        object-fit: cover;
+      }
+
+    @media (max-width: 767px) {
+          .btn-add-cart {
+      width: 100%;
+    }
+    }
