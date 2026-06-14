@@ -3,16 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Document;
+use App\Http\Requests\Document\StoreDocumentRequest;
+use App\Http\Requests\Document\UpdateDocumentRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 class DocumentController extends Controller
 {
-    private function household()
-    {
-        return auth()->user()->currentHousehold();
-    }
-
     public function index(Request $request)
     {
         $household = $this->household();
@@ -41,16 +38,9 @@ class DocumentController extends Controller
         return view('documents.create');
     }
 
-    public function store(Request $request)
+    public function store(StoreDocumentRequest $request)
     {
-        $data = $request->validate([
-            'title'       => 'required|string|max:255',
-            'category'    => 'required|in:administratif,sante,logement,travail,enfants,autre',
-            'file'        => 'required|file|max:20480',
-            'tags'        => 'nullable|string|max:500',
-            'notes'       => 'nullable|string|max:2000',
-            'expiry_date' => 'nullable|date',
-        ]);
+        $data = $request->validated();
 
         $file = $request->file('file');
         $path = $file->store('documents/' . auth()->id(), 'private');
@@ -74,27 +64,21 @@ class DocumentController extends Controller
 
     public function show(Document $document)
     {
-        $this->authorizeDoc($document);
+        $this->authorize('manage', $document);
         return view('documents.show', compact('document'));
     }
 
     public function edit(Document $document)
     {
-        $this->authorizeDoc($document);
+        $this->authorize('manage', $document);
         return view('documents.edit', compact('document'));
     }
 
-    public function update(Request $request, Document $document)
+    public function update(UpdateDocumentRequest $request, Document $document)
     {
-        $this->authorizeDoc($document);
+        $this->authorize('manage', $document);
 
-        $data = $request->validate([
-            'title'       => 'required|string|max:255',
-            'category'    => 'required|in:administratif,sante,logement,travail,enfants,autre',
-            'tags'        => 'nullable|string|max:500',
-            'notes'       => 'nullable|string|max:2000',
-            'expiry_date' => 'nullable|date',
-        ]);
+        $data = $request->validated();
 
         $document->update($data);
 
@@ -103,7 +87,7 @@ class DocumentController extends Controller
 
     public function destroy(Document $document)
     {
-        $this->authorizeDoc($document);
+        $this->authorize('manage', $document);
         Storage::disk('private')->delete($document->file_path);
         $document->delete();
 
@@ -112,12 +96,7 @@ class DocumentController extends Controller
 
     public function download(Document $document)
     {
-        $this->authorizeDoc($document);
+        $this->authorize('manage', $document);
         return Storage::disk('private')->download($document->file_path, $document->file_name);
-    }
-
-    private function authorizeDoc(Document $document): void
-    {
-        abort_if($document->household_id !== $this->household()->id, 403);
     }
 }

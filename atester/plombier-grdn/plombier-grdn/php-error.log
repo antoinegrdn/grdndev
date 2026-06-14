@@ -1,0 +1,6 @@
+[23-Jan-2026 19:52:07 Europe/Paris] PHP Fatal error:  Uncaught PDOException: SQLSTATE[HY000] [1045] Access denied for user 'grdndeegourdinan'@'10.100.20.5' (using password: YES) in /home/grdndee/www/plombier-grdn/src/db.php:14
+Stack trace:
+#0 /home/grdndee/www/plombier-grdn/src/db.php(14): PDO->__construct('mysql:host=grdn...', 'grdndeegourdina...', Object(SensitiveParameterValue), Array)
+#1 /home/grdndee/www/plombier-grdn/admin/login.php(14): db()
+#2 {main}
+  thrown in /home/grdndee/www/plombier-grdn/src/db.php on line 14

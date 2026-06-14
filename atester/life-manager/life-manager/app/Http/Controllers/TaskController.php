@@ -5,15 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Task;
 use App\Models\TaskSubtask;
 use App\Models\TaskComment;
+use App\Http\Requests\Task\StoreCommentRequest;
+use App\Http\Requests\Task\StoreSubtaskRequest;
+use App\Http\Requests\Task\StoreTaskRequest;
+use App\Http\Requests\Task\UpdateTaskRequest;
 use Illuminate\Http\Request;
 
 class TaskController extends Controller
 {
-    private function household()
-    {
-        return auth()->user()->currentHousehold();
-    }
-
     public function index(Request $request)
     {
         $household = $this->household();
@@ -48,26 +47,9 @@ class TaskController extends Controller
         return view('tasks.index', compact('tasks', 'household', 'members', 'type', 'selectedMember'));
     }
 
-    public function store(Request $request)
+    public function store(StoreTaskRequest $request)
     {
-        $data = $request->validate([
-            'title'                => 'required|string|max:255',
-            'description'          => 'nullable|string',
-            'type'                 => 'required|in:adulte,enfant',
-            'priority'             => 'required|in:low,medium,high',
-            'subject'              => 'nullable|string|max:100',
-            'due_date'             => 'nullable|date',
-            'due_time'             => 'nullable|date_format:H:i',
-            'assigned_to'          => 'nullable|exists:users,id',
-            'points'               => 'nullable|integer|min:0|max:1000',
-            'is_daily'             => 'boolean',
-            'is_recurring'         => 'boolean',
-            'recurring_frequency'  => 'nullable|in:daily,weekly,monthly',
-            'recurring_interval'   => 'nullable|integer|min:1|max:365',
-            'recurring_days'       => 'nullable|array',
-            'subtasks'             => 'nullable|array',
-            'subtasks.*'           => 'string|max:255',
-        ]);
+        $data = $request->validated();
 
         $data['household_id']        = $this->household()->id;
         $data['user_id']             = auth()->id();
@@ -92,7 +74,7 @@ class TaskController extends Controller
 
     public function show(Task $task)
     {
-        abort_if($task->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $task);
         $task->load(['subtasks', 'comments.user', 'assignedTo', 'creator']);
         $members = $this->household()->members;
 
@@ -101,7 +83,7 @@ class TaskController extends Controller
 
     public function toggleStatus(Task $task)
     {
-        abort_if($task->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $task);
 
         $next = ['pending' => 'in_progress', 'in_progress' => 'done', 'done' => 'pending'];
         $newStatus = $next[$task->status];
@@ -145,7 +127,7 @@ class TaskController extends Controller
 
     public function claim(Task $task)
     {
-        abort_if($task->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $task);
         abort_if($task->status === 'done', 403);
 
         $task->update([
@@ -176,25 +158,11 @@ class TaskController extends Controller
         ]);
     }
 
-    public function update(Request $request, Task $task)
+    public function update(UpdateTaskRequest $request, Task $task)
     {
-        abort_if($task->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $task);
 
-        $data = $request->validate([
-            'title'                => 'required|string|max:255',
-            'description'          => 'nullable|string',
-            'priority'             => 'required|in:low,medium,high',
-            'subject'              => 'nullable|string|max:100',
-            'due_date'             => 'nullable|date',
-            'due_time'             => 'nullable|date_format:H:i',
-            'assigned_to'          => 'nullable|exists:users,id',
-            'status'               => 'required|in:pending,in_progress,done',
-            'points'               => 'nullable|integer|min:0|max:1000',
-            'is_daily'             => 'boolean',
-            'is_recurring'         => 'boolean',
-            'recurring_frequency'  => 'nullable|in:daily,weekly,monthly',
-            'recurring_interval'   => 'nullable|integer|min:1|max:365',
-        ]);
+        $data = $request->validated();
 
         $data['is_daily']           = $request->boolean('is_daily');
         $data['is_recurring']       = $request->boolean('is_recurring');
@@ -207,7 +175,7 @@ class TaskController extends Controller
 
     public function destroy(Task $task)
     {
-        abort_if($task->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $task);
         $task->subtasks()->delete();
         $task->comments()->delete();
         $task->delete();
@@ -216,11 +184,11 @@ class TaskController extends Controller
     }
 
     // Sous-tâches
-    public function storeSubtask(Request $request, Task $task)
+    public function storeSubtask(StoreSubtaskRequest $request, Task $task)
     {
-        abort_if($task->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $task);
 
-        $data = $request->validate(['title' => 'required|string|max:255']);
+        $data = $request->validated();
 
         $order = $task->subtasks()->max('order') + 1;
         TaskSubtask::create(['task_id' => $task->id, 'title' => $data['title'], 'order' => $order]);
@@ -230,7 +198,7 @@ class TaskController extends Controller
 
     public function toggleSubtask(Task $task, TaskSubtask $subtask)
     {
-        abort_if($task->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $task);
         $subtask->update(['is_done' => !$subtask->is_done]);
 
         // Auto-compléter la tâche si toutes les sous-tâches sont faites
@@ -251,18 +219,18 @@ class TaskController extends Controller
 
     public function destroySubtask(Task $task, TaskSubtask $subtask)
     {
-        abort_if($task->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $task);
         $subtask->delete();
 
         return back();
     }
 
     // Commentaires
-    public function storeComment(Request $request, Task $task)
+    public function storeComment(StoreCommentRequest $request, Task $task)
     {
-        abort_if($task->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $task);
 
-        $data = $request->validate(['content' => 'required|string|max:1000']);
+        $data = $request->validated();
 
         TaskComment::create([
             'task_id' => $task->id,
@@ -275,7 +243,7 @@ class TaskController extends Controller
 
     public function destroyComment(Task $task, TaskComment $comment)
     {
-        abort_if($task->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $task);
         abort_if($comment->user_id !== auth()->id(), 403);
         $comment->delete();
 

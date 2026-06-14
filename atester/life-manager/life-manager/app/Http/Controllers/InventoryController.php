@@ -3,12 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\InventoryItem;
+use App\Http\Requests\Inventory\StoreInventoryRequest;
+use App\Http\Requests\Inventory\UpdateInventoryRequest;
 use Illuminate\Http\Request;
 
 class InventoryController extends Controller
 {
-    private function household() { return auth()->user()->currentHousehold(); }
-
     public function index(Request $request)
     {
         $household = $this->household();
@@ -29,21 +29,9 @@ class InventoryController extends Controller
         return view('inventory.index', compact('items','byCategory','expiringSoon','household'));
     }
 
-    public function store(Request $request)
+    public function store(StoreInventoryRequest $request)
     {
-        $data = $request->validate([
-            'name'            => 'required|string|max:255',
-            'category'        => 'required|in:pharmacie,frigo,congelateur,placard,cave,garage,autre',
-            'location'        => 'nullable|string|max:100',
-            'quantity'        => 'nullable|numeric|min:0',
-            'unit'            => 'nullable|string|max:20',
-            'expiry_date'     => 'nullable|date',
-            'price'           => 'nullable|numeric',
-            'brand'           => 'nullable|string|max:100',
-            'serial_number'   => 'nullable|string|max:100',
-            'warranty_expiry' => 'nullable|date',
-            'notes'           => 'nullable|string',
-        ]);
+        $data = $request->validated();
         $data['household_id'] = $this->household()->id;
         $data['user_id']      = auth()->id();
 
@@ -51,25 +39,18 @@ class InventoryController extends Controller
         return back()->with('success', 'Article ajouté !');
     }
 
-    public function update(Request $request, InventoryItem $item)
+    public function update(UpdateInventoryRequest $request, InventoryItem $item)
     {
-        abort_if($item->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $item);
 
-        $data = $request->validate([
-            'name'            => 'required|string|max:255',
-            'category'        => 'required|in:pharmacie,frigo,congelateur,placard,cave,garage,autre',
-            'quantity'        => 'nullable|numeric',
-            'expiry_date'     => 'nullable|date',
-            'warranty_expiry' => 'nullable|date',
-            'notes'           => 'nullable|string',
-        ]);
+        $data = $request->validated();
         $item->update($data);
         return back()->with('success', 'Article mis à jour.');
     }
 
     public function destroy(InventoryItem $item)
     {
-        abort_if($item->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $item);
         $item->delete();
         return back();
     }

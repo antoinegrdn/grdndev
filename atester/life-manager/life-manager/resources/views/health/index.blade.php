@@ -48,7 +48,7 @@
                         <i class="bi bi-pencil"></i>
                     </button>
                     <button class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#addVaccination{{ $record->id }}Modal">
-                        <i class="bi bi-syringe"></i>
+                        <i class="bi bi-plus"></i> Vaccin
                     </button>
                 </div>
             </div>
@@ -89,7 +89,7 @@
                 {{-- Vaccinations --}}
                 @if($record->vaccinations->count() > 0)
                 <div class="mt-3 border-top pt-3">
-                    <div class="fw-semibold small mb-2"><i class="bi bi-syringe me-2 text-success"></i>Vaccinations ({{ $record->vaccinations->count() }})</div>
+                    <div class="fw-semibold small mb-2"><i class="bi bi-plus-circle me-2 text-success"></i>Vaccinations ({{ $record->vaccinations->count() }})</div>
                     <div class="d-flex flex-wrap gap-2">
                         @foreach($record->vaccinations as $vac)
                         <div class="d-flex align-items-center gap-2 bg-light rounded px-3 py-1">
@@ -175,7 +175,7 @@
             <div class="modal-dialog">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title"><i class="bi bi-syringe me-2"></i>Ajouter vaccination – {{ $record->user->name }}</h5>
+                        <h5 class="modal-title"><i class="bi bi-plus-circle me-2"></i>Ajouter vaccination – {{ $record->user->name }}</h5>
                         <button class="btn-close" data-bs-dismiss="modal"></button>
                     </div>
                     <form action="{{ route('health.vaccinations.store', $record) }}" method="POST">

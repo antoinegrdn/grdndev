@@ -122,6 +122,9 @@ $mealTypes = [
 </div>
 
 {{-- Modal envoi liste de courses --}}
+@php
+$weekNotes = $meals->flatten()->filter(fn($m) => !empty(trim($m->notes ?? '')))->map(fn($m) => trim($m->notes))->implode("\n");
+@endphp
 <div class="modal fade" id="shoppingModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -133,9 +136,9 @@ $mealTypes = [
                 @csrf
                 <div class="modal-body">
                     <label class="form-label fw-semibold">Ingrédients à ajouter</label>
-                    <textarea name="items" class="form-control" rows="6"
-                              placeholder="Un ingrédient par ligne&#10;Ex: Tomates&#10;Pâtes&#10;Viande hachée"></textarea>
-                    <div class="form-text">Chaque ligne sera ajoutée comme un article dans la liste de courses.</div>
+                    <textarea name="items" class="form-control" rows="8"
+                              placeholder="Un ingrédient par ligne&#10;Ex: Tomates&#10;Pâtes&#10;Viande hachée">{{ $weekNotes }}</textarea>
+                    <div class="form-text">Pré-rempli avec les notes des repas de la semaine. Chaque ligne sera ajoutée comme un article.</div>
                 </div>
                 <div class="modal-footer py-2">
                     <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Annuler</button>
@@ -150,8 +153,8 @@ $mealTypes = [
 
 @push('scripts')
 <script>
-const dayNames = @json(['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche']);
-const mealNames = @json(['breakfast' => 'Petit-déjeuner', 'lunch' => 'Déjeuner', 'dinner' => 'Dîner']);
+const dayNames = ['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
+const mealNames = {'breakfast': 'Petit-d\u00e9jeuner', 'lunch': 'D\u00e9jeuner', 'dinner': 'D\u00eener'};
 
 document.querySelectorAll('.add-meal-btn').forEach(btn => {
     btn.addEventListener('click', function() {

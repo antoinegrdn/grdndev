@@ -1,0 +1,7 @@
+@extends('layouts.app')
+@section('title', $task->title)
+@section('content')
+<div class="d-flex justify-content-between mb-3"><h1 class="h3">{{ $task->title }}</h1><form method="POST" action="{{ route('tasks.destroy', $task) }}">@csrf @method('DELETE')<button class="btn btn-outline-danger" onclick="return confirm('Supprimer ?')">Supprimer</button></form></div>
+<div class="row g-4"><div class="col-lg-6"><div class="card p-3"><p><strong>Bien :</strong> {{ $task->property->name }}</p><p><strong>Type :</strong> {{ $task->type }}</p><p><strong>Echeance :</strong> {{ $task->due_at->format('d/m/Y H:i') }}</p><p><strong>Statut :</strong> {{ $task->status }}</p><p><strong>Assignee :</strong> {{ optional($task->assignee)->name ?: '-' }}</p><p class="mb-0">{{ $task->description }}</p></div></div>
+<div class="col-lg-6"><div class="card p-3"><h2 class="h5">Checklist menage</h2>@if($task->type === 'cleaning')<form method="POST" action="{{ route('tasks.checklist', $task) }}">@csrf @forelse($task->checklistTaskItems as $item)<div class="form-check border-bottom py-2"><input class="form-check-input" type="checkbox" name="items[]" value="{{ $item->id }}" id="item{{ $item->id }}" @checked($item->is_done)><label class="form-check-label" for="item{{ $item->id }}">{{ $item->checklistItem->title }}</label></div>@empty<p class="text-muted">Aucune checklist pour ce bien.</p>@endforelse<button class="btn btn-primary mt-3">Mettre a jour</button></form>@else<p class="text-muted mb-0">Checklist disponible uniquement pour les taches menage.</p>@endif</div></div></div>
+@endsection

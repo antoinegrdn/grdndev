@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class Reminder extends Model
 {
+    use HasFactory;
     protected $fillable = [
         'household_id', 'user_id', 'title', 'description',
         'type', 'remind_at', 'is_done', 'remindable_id', 'remindable_type',

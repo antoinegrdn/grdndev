@@ -1,8 +1,0 @@
-# Bloque l'accès aux fichiers cachés
-RedirectMatch 404 /\.env
-
-# Bloque l'accès aux dossiers sensibles
-<IfModule mod_rewrite.c>
-    RewriteEngine On
-    RewriteRule ^(src|vendor|\.env|composer\.(json|lock)) - [F,L]
-</IfModule>

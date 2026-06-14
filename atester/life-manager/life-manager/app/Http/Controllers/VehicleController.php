@@ -4,12 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Vehicle;
 use App\Models\VehicleMaintenance;
-use Illuminate\Http\Request;
+use App\Http\Requests\Vehicle\StoreMaintenanceRequest;
+use App\Http\Requests\Vehicle\StoreVehicleRequest;
+use App\Http\Requests\Vehicle\UpdateVehicleRequest;
 
 class VehicleController extends Controller
 {
-    private function household() { return auth()->user()->currentHousehold(); }
-
     public function index()
     {
         $household = $this->household();
@@ -19,24 +19,9 @@ class VehicleController extends Controller
         return view('vehicles.index', compact('vehicles', 'members', 'household'));
     }
 
-    public function store(Request $request)
+    public function store(StoreVehicleRequest $request)
     {
-        $data = $request->validate([
-            'name'              => 'required|string|max:255',
-            'type'              => 'required|in:voiture,moto,autre',
-            'brand'             => 'nullable|string|max:100',
-            'model'             => 'nullable|string|max:100',
-            'year'              => 'nullable|integer|min:1900|max:2100',
-            'plate'             => 'nullable|string|max:20',
-            'color'             => 'nullable|string|max:50',
-            'vin'               => 'nullable|string|max:50',
-            'mileage'           => 'nullable|integer|min:0',
-            'insurance_expiry'  => 'nullable|date',
-            'ct_date'           => 'nullable|date',
-            'next_ct_date'      => 'nullable|date',
-            'user_id'           => 'nullable|exists:users,id',
-            'notes'             => 'nullable|string',
-        ]);
+        $data = $request->validated();
         $data['household_id'] = $this->household()->id;
         $data['user_id']      = $data['user_id'] ?? auth()->id();
 
@@ -60,28 +45,16 @@ class VehicleController extends Controller
 
     public function show(Vehicle $vehicle)
     {
-        abort_if($vehicle->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $vehicle);
         $vehicle->load('maintenances','user');
         return view('vehicles.show', compact('vehicle'));
     }
 
-    public function update(Request $request, Vehicle $vehicle)
+    public function update(UpdateVehicleRequest $request, Vehicle $vehicle)
     {
-        abort_if($vehicle->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $vehicle);
 
-        $data = $request->validate([
-            'name'             => 'required|string|max:255',
-            'brand'            => 'nullable|string|max:100',
-            'model'            => 'nullable|string|max:100',
-            'year'             => 'nullable|integer',
-            'plate'            => 'nullable|string|max:20',
-            'color'            => 'nullable|string|max:50',
-            'mileage'          => 'nullable|integer',
-            'insurance_expiry' => 'nullable|date',
-            'ct_date'          => 'nullable|date',
-            'next_ct_date'     => 'nullable|date',
-            'notes'            => 'nullable|string',
-        ]);
+        $data = $request->validated();
         $vehicle->update($data);
 
         return back()->with('success', 'Véhicule mis à jour.');
@@ -89,25 +62,16 @@ class VehicleController extends Controller
 
     public function destroy(Vehicle $vehicle)
     {
-        abort_if($vehicle->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $vehicle);
         $vehicle->delete();
         return redirect()->route('vehicles.index')->with('success', 'Véhicule supprimé.');
     }
 
-    public function storeMaintenance(Request $request, Vehicle $vehicle)
+    public function storeMaintenance(StoreMaintenanceRequest $request, Vehicle $vehicle)
     {
-        abort_if($vehicle->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $vehicle);
 
-        $data = $request->validate([
-            'type'          => 'required|string|max:255',
-            'date'          => 'required|date',
-            'mileage'       => 'nullable|integer',
-            'cost'          => 'nullable|numeric',
-            'garage'        => 'nullable|string|max:255',
-            'next_date'     => 'nullable|date',
-            'next_mileage'  => 'nullable|integer',
-            'notes'         => 'nullable|string',
-        ]);
+        $data = $request->validated();
         $data['vehicle_id'] = $vehicle->id;
 
         VehicleMaintenance::create($data);
@@ -122,7 +86,7 @@ class VehicleController extends Controller
 
     public function destroyMaintenance(Vehicle $vehicle, VehicleMaintenance $maintenance)
     {
-        abort_if($vehicle->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $vehicle);
         $maintenance->delete();
         return back();
     }

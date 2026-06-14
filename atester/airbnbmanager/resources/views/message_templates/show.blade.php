@@ -1,0 +1,2 @@
+@extends('layouts.app')
+@section('content')<div class="d-flex justify-content-between mb-3"><h1 class="h3">{{ $messageTemplate->title }}</h1><form method="POST" action="{{ route('message-templates.destroy', $messageTemplate) }}">@csrf @method('DELETE')<button class="btn btn-outline-danger">Supprimer</button></form></div><div class="card p-3"><pre class="mb-0" style="white-space:pre-wrap">{{ $messageTemplate->content }}</pre></div>@endsection

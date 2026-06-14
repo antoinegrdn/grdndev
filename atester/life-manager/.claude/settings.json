@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(tar --exclude=.env --exclude=vendor --exclude=node_modules '--exclude=storage/logs/*.log' --exclude=.git '--exclude=*.sqlite' -czf /tmp/life-manager.tar.gz .)",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 \"mkdir -p /var/www/gourdinantoine/life-manager\")",
+      "Bash(scp -o StrictHostKeyChecking=no /tmp/life-manager.tar.gz ubuntu@51.68.229.115:/tmp/life-manager.tar.gz)",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 ':*)",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 \"cat /etc/nginx/sites-enabled/* | grep -c 'life-manager' || echo 0\")",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 \"ls /etc/nginx/sites-enabled/\")",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 \"cat /etc/nginx/sites-enabled/gourdinantoine\")",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 \"sudo nginx -t 2>&1\")",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 \"sudo systemctl reload nginx && echo 'Nginx rechargé'\")",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 \"curl -s -o /dev/null -w '%{http_code}' https://gourdinantoine.fr/life-manager/ 2>/dev/null || curl -sk -o /dev/null -w '%{http_code}' https://gourdinantoine.fr/life-manager/\")",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 \"sudo tail -5 /var/log/nginx/error.log\")",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 \"curl -sk https://gourdinantoine.fr/life-manager/ | head -20\")",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 \"sudo nginx -t 2>&1 && sudo systemctl reload nginx && echo 'OK'\")",
+      "Bash(ssh -o StrictHostKeyChecking=no ubuntu@51.68.229.115 \"curl -sk https://gourdinantoine.fr/life-manager/ | head -30\")",
+      "Bash(scp \"c:/laragon/www/atester/life-manager/life-manager/database/migrations/2024_01_05_000001_add_profile_fields_to_users.php\" ubuntu@51.68.229.115:/var/www/gourdinantoine/life-manager/database/migrations/)",
+      "Bash(scp \"c:/laragon/www/atester/life-manager/life-manager/database/migrations/2024_01_05_000002_add_recurring_to_expenses.php\" ubuntu@51.68.229.115:/var/www/gourdinantoine/life-manager/database/migrations/)",
+      "Bash(scp \"c:/laragon/www/atester/life-manager/life-manager/database/migrations/2024_01_05_000003_create_budgets_table.php\" ubuntu@51.68.229.115:/var/www/gourdinantoine/life-manager/database/migrations/)",
+      "Bash(scp \"c:/laragon/www/atester/life-manager/life-manager/database/migrations/2024_01_05_000004_create_meal_plans_table.php\" ubuntu@51.68.229.115:/var/www/gourdinantoine/life-manager/database/migrations/)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" \"https://gourdinantoine.fr/life-manager/login\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" \"https://gourdinantoine.fr/life-manager/profile\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" \"https://gourdinantoine.fr/life-manager/meals\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" \"https://gourdinantoine.fr/life-manager/expenses\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" \"https://gourdinantoine.fr/life-manager/tasks\")",
+      "Bash(scp \"c:/laragon/www/atester/life-manager/life-manager/app/Http/Controllers/RewardController.php\" ubuntu@51.68.229.115:/var/www/gourdinantoine/life-manager/app/Http/Controllers/)"
+    ]
+  }
+}

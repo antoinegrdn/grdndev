@@ -2,25 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Budget\SaveBudgetRequest;
 use App\Models\Budget;
-use Illuminate\Http\Request;
 
 class BudgetController extends Controller
 {
-    private function household()
-    {
-        return auth()->user()->currentHousehold();
-    }
-
-    public function upsert(Request $request)
+    public function upsert(SaveBudgetRequest $request)
     {
         $household = $this->household();
-
-        $data = $request->validate([
-            'budgets'          => 'required|array',
-            'budgets.*.category' => 'required|in:courses,loyer,sante,transport,loisirs,ecole,autre',
-            'budgets.*.amount'   => 'required|numeric|min:0',
-        ]);
+        $data      = $request->validated();
 
         foreach ($data['budgets'] as $item) {
             if ($item['amount'] > 0) {

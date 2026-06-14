@@ -118,8 +118,84 @@
         </div>
     </div>
 
-    {{-- Notes --}}
+    {{-- Devoirs + Notes --}}
     <div class="col-lg-8">
+
+        {{-- Devoirs --}}
+        @php
+            $pendingHW = $profile->homeworks->where('is_done', false)->sortBy('due_date');
+            $doneHW    = $profile->homeworks->where('is_done', true)->sortByDesc('updated_at')->take(5);
+        @endphp
+        <div class="card mb-4">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <h6 class="fw-semibold mb-0"><i class="bi bi-pencil-square me-2 text-warning"></i>Devoirs à faire
+                    @if($pendingHW->count() > 0)
+                        <span class="badge bg-warning text-dark ms-1">{{ $pendingHW->count() }}</span>
+                    @endif
+                </h6>
+                <button class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#addHomeworkModal">
+                    <i class="bi bi-plus-lg me-1"></i>Ajouter
+                </button>
+            </div>
+            <div class="card-body p-0">
+                @forelse($pendingHW as $hw)
+                <div class="d-flex align-items-start gap-3 p-3 border-bottom {{ $hw->due_date && $hw->due_date->isPast() ? 'bg-danger bg-opacity-5' : '' }}">
+                    <form action="{{ route('school.homeworks.toggle', [$profile, $hw]) }}" method="POST" class="pt-1">
+                        @csrf @method('PATCH')
+                        <button class="btn btn-sm btn-outline-secondary rounded-circle p-0" style="width:26px;height:26px" title="Marquer fait">
+                            <i class="bi bi-circle" style="font-size:.75rem"></i>
+                        </button>
+                    </form>
+                    <div class="flex-grow-1 overflow-hidden">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge bg-primary bg-opacity-10 text-primary">{{ $hw->subject }}</span>
+                            @if($hw->due_date)
+                                <span class="small {{ $hw->due_date->isToday() ? 'text-warning fw-semibold' : ($hw->due_date->isPast() ? 'text-danger fw-semibold' : 'text-muted') }}">
+                                    <i class="bi bi-calendar-event me-1"></i>
+                                    {{ $hw->due_date->isToday() ? 'Aujourd\'hui' : ($hw->due_date->isTomorrow() ? 'Demain' : $hw->due_date->isoFormat('ddd D MMM')) }}
+                                </span>
+                            @endif
+                        </div>
+                        <div class="mt-1 small">{{ $hw->description }}</div>
+                    </div>
+                    <form action="{{ route('school.homeworks.destroy', [$profile, $hw]) }}" method="POST" onsubmit="return confirm('Supprimer ?')">
+                        @csrf @method('DELETE')
+                        <button class="btn btn-sm btn-outline-danger p-1"><i class="bi bi-trash" style="font-size:.8rem"></i></button>
+                    </form>
+                </div>
+                @empty
+                <div class="p-4 text-center text-muted">
+                    <i class="bi bi-check-all fs-2 d-block mb-1"></i>
+                    <span class="small">Aucun devoir en cours — bravo !</span>
+                </div>
+                @endforelse
+
+                @if($doneHW->count() > 0)
+                <div class="p-2 bg-light border-top">
+                    <div class="small text-muted fw-semibold mb-1 px-1">Récemment terminés</div>
+                    @foreach($doneHW as $hw)
+                    <div class="d-flex align-items-center gap-2 px-1 py-1">
+                        <form action="{{ route('school.homeworks.toggle', [$profile, $hw]) }}" method="POST">
+                            @csrf @method('PATCH')
+                            <button class="btn btn-sm btn-success rounded-circle p-0" style="width:22px;height:22px" title="Rouvrir">
+                                <i class="bi bi-check" style="font-size:.7rem"></i>
+                            </button>
+                        </form>
+                        <span class="small text-muted text-decoration-line-through flex-grow-1 text-truncate">
+                            <span class="badge bg-light text-secondary me-1" style="font-size:.65rem">{{ $hw->subject }}</span>{{ $hw->description }}
+                        </span>
+                        <form action="{{ route('school.homeworks.destroy', [$profile, $hw]) }}" method="POST">
+                            @csrf @method('DELETE')
+                            <button class="btn btn-sm p-0 border-0 bg-transparent text-muted"><i class="bi bi-x" style="font-size:.9rem"></i></button>
+                        </form>
+                    </div>
+                    @endforeach
+                </div>
+                @endif
+            </div>
+        </div>
+
+        {{-- Notes --}}
         @php
             $trimesterLabels = ['1' => '1er trimestre', '2' => '2ème trimestre', '3' => '3ème trimestre'];
             $byTrimester = $profile->grades->groupBy('trimester')->sortKeys();
@@ -224,6 +300,40 @@
 @endforeach
 
 @if($profile)
+{{-- Modal ajouter devoir --}}
+<div class="modal fade" id="addHomeworkModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title"><i class="bi bi-pencil-square me-2"></i>Nouveau devoir</h6>
+                <button class="btn-close btn-sm" data-bs-dismiss="modal"></button>
+            </div>
+            <form action="{{ route('school.homeworks.store', $profile) }}" method="POST">
+                @csrf
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Matière <span class="text-danger">*</span></label>
+                        <input type="text" name="subject" class="form-control" required placeholder="Ex: Maths, Français…">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Devoir <span class="text-danger">*</span></label>
+                        <textarea name="description" class="form-control" required rows="3"
+                                  placeholder="Ex: Exercices p.42, apprendre la leçon…"></textarea>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Pour le</label>
+                        <input type="date" name="due_date" class="form-control" value="{{ date('Y-m-d', strtotime('+1 day')) }}">
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Annuler</button>
+                    <button class="btn btn-warning btn-sm"><i class="bi bi-plus me-1"></i>Ajouter</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 {{-- Modal ajouter note --}}
 <div class="modal fade" id="addGradeModal" tabindex="-1">
     <div class="modal-dialog">

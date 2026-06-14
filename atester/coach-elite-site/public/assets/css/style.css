@@ -1,0 +1,355 @@
+/* =========================================================
+   COACH ELITE — SINGLE DARK THEME (Bootstrap-friendly)
+   - One theme only (dark)
+   - Accent jaune "fitness"
+   - Bootstrap variables overridden (fix black-on-black)
+   ========================================================= */
+
+/* ---------- Theme tokens + Bootstrap overrides ---------- */
+:root{
+  /* App tokens */
+  --bg: #0b0f14;
+  --bg-2: #070a0e;
+
+  --surface: rgba(255,255,255,.04);
+  --surface-2: rgba(255,255,255,.06);
+
+  --border: rgba(255,255,255,.10);
+  --border-2: rgba(255,255,255,.16);
+
+  --text: rgba(255,255,255,.92);
+  --muted: rgba(255,255,255,.68);
+  --muted-2: rgba(255,255,255,.55);
+
+  --accent: #f5d000;
+  --accent-2: #ffd84d;
+  --accent-soft: rgba(245,208,0,.16);
+
+  --danger: #ff6b6b;
+
+  --shadow: 0 12px 40px rgba(0,0,0,.55);
+  --radius: 18px;
+
+  /* Bootstrap color system (SINGLE dark theme) */
+  --bs-body-bg: var(--bg);
+  --bs-body-color: var(--text);
+
+  --bs-heading-color: rgba(255,255,255,.95);
+  --bs-secondary-color: var(--muted);     /* drives .text-muted */
+  --bs-tertiary-color: var(--muted-2);
+
+  --bs-border-color: var(--border);
+  --bs-border-color-translucent: rgba(255,255,255,.12);
+
+  /* Optional: helps some components that rely on body rgb */
+  --bs-body-color-rgb: 255,255,255;
+}
+
+/* ---------- Base ---------- */
+html, body{ height: 100%; }
+
+body{
+  background:
+    radial-gradient(1000px 500px at 20% 10%, rgba(245,208,0,.10), transparent 60%),
+    radial-gradient(900px 500px at 80% 20%, rgba(255,255,255,.06), transparent 60%),
+    linear-gradient(180deg, var(--bg), var(--bg-2));
+  color: var(--bs-body-color);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Links */
+a{ color: inherit; text-decoration: none; }
+a:hover{ color: inherit; }
+
+/* Headings */
+h1,h2,h3,h4,h5,h6{ color: var(--bs-heading-color); }
+
+/* Utility text */
+.text-muted{ color: var(--bs-secondary-color) !important; }
+.text-accent{ color: var(--accent) !important; }
+.fw-black{ font-weight: 900 !important; }
+
+/* If some template uses text-dark by mistake */
+.text-dark{ color: var(--bs-body-color) !important; }
+
+/* ---------- Layout helpers ---------- */
+.section{ padding: 72px 0; }
+.section-title{ letter-spacing: .2px; }
+.after-fixed-nav{ padding-top: 88px; } /* si navbar fixed */
+
+/* ---------- Navbar ---------- */
+.navbar{
+  background: rgba(10,12,16,.75);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+.navbar .nav-link{ color: rgba(255,255,255,.85); }
+.navbar .nav-link:hover{ color: #fff; }
+.navbar-brand{ letter-spacing: .6px; }
+
+/* ---------- Buttons (Bootstrap-compatible) ---------- */
+.btn{
+  border-radius: 999px;
+  font-weight: 700;
+  letter-spacing: .2px;
+}
+
+.btn-accent{
+  background: var(--accent) !important;
+  color: #111 !important;
+  border: 1px solid transparent !important;
+  box-shadow: 0 10px 28px rgba(245,208,0,.18);
+}
+.btn-accent:hover{
+  background: var(--accent-2) !important;
+  color: #111 !important;
+  transform: translateY(-1px);
+}
+
+.btn-outline-light{
+  border-color: rgba(255,255,255,.22) !important;
+  color: rgba(255,255,255,.92) !important;
+}
+.btn-outline-light:hover{
+  border-color: rgba(255,255,255,.35) !important;
+}
+
+/* ---------- Button: soft (must override Bootstrap states) ---------- */
+.btn.btn-soft{
+  background: rgba(255,255,255,.06) !important;
+  border: 1px solid rgba(255,255,255,.14) !important;
+  color: rgba(255,255,255,.92) !important;
+}
+
+.btn.btn-soft:hover{
+  background: rgba(255,255,255,.09) !important;
+  border-color: rgba(255,255,255,.22) !important;
+  color: rgba(255,255,255,.98) !important;
+  transform: translateY(-1px);
+}
+
+.btn.btn-soft:focus,
+.btn.btn-soft:focus-visible{
+  box-shadow: 0 0 0 .22rem rgba(245,208,0,.15) !important;
+}
+
+.btn.btn-soft:active{
+  background: rgba(255,255,255,.11) !important;
+  border-color: rgba(255,255,255,.28) !important;
+  color: rgba(255,255,255,.98) !important;
+  transform: translateY(0);
+}
+
+.btn.btn-soft:disabled,
+.btn.btn-soft.disabled{
+  opacity: .55;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+
+/* WhatsApp floating button */
+.whatsapp-fab{
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 1080;
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.16);
+  box-shadow: var(--shadow);
+}
+.whatsapp-fab:hover{
+  background: rgba(255,255,255,.12);
+  transform: translateY(-1px);
+}
+
+/* ---------- Cards ---------- */
+/* Use this class instead of .card if possible */
+.card-dark{
+  background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--bs-body-color);
+  transition: transform .15s ease, border-color .15s ease, background .15s ease;
+}
+.card-dark:hover{
+  transform: translateY(-2px);
+  border-color: var(--border-2);
+  background: linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.035));
+}
+
+/* If some pages still use Bootstrap .card */
+.card{
+  background: rgba(255,255,255,.03);
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: var(--radius);
+  color: var(--bs-body-color);
+}
+
+/* Badges */
+.badge-soft{
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.14);
+  color: rgba(255,255,255,.86);
+}
+.badge-accent{
+  background: var(--accent-soft);
+  border: 1px solid rgba(245,208,0,.35);
+  color: var(--accent);
+}
+
+/* ---------- Forms ---------- */
+.form-control, .form-select{
+  background: rgba(255,255,255,.05) !important;
+  border: 1px solid rgba(255,255,255,.12) !important;
+  color: rgba(255,255,255,.92) !important;
+  border-radius: 14px;
+  padding: .70rem .90rem;
+}
+.form-control:focus, .form-select:focus{
+  border-color: rgba(245,208,0,.55) !important;
+  box-shadow: 0 0 0 .22rem rgba(245,208,0,.15) !important;
+}
+.form-control::placeholder{ color: rgba(255,255,255,.45); }
+.form-label{
+  color: rgba(255,255,255,.84);
+  font-weight: 800;
+}
+
+/* Checks (optional nicety) */
+.form-check-input{
+  background-color: rgba(255,255,255,.07);
+  border-color: rgba(255,255,255,.18);
+}
+.form-check-input:checked{
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* ---------- Tables (admin) ---------- */
+.table{ color: rgba(255,255,255,.88); }
+.table thead th{
+  color: rgba(255,255,255,.82);
+  border-bottom-color: rgba(255,255,255,.16) !important;
+}
+.table td, .table th{
+  border-top-color: rgba(255,255,255,.12) !important;
+}
+
+/* ---------- Alerts ---------- */
+.alert{
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,.12);
+}
+.alert-warning{
+  background: rgba(245,208,0,.10);
+  color: rgba(255,255,255,.92);
+  border-color: rgba(245,208,0,.28);
+}
+
+/* ---------- Hero (optionnel) ---------- */
+.hero{ padding: 90px 0 40px; }
+.hero .hero-kicker{
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .35rem .75rem;
+  border-radius: 999px;
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.12);
+  color: rgba(255,255,255,.82);
+}
+.hero .hero-title{
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  line-height: 1.05;
+  font-weight: 900;
+}
+.hero .hero-title .accent{ color: var(--accent); }
+.hero .hero-subtitle{
+  color: var(--muted);
+  font-size: 1.05rem;
+  max-width: 58ch;
+}
+
+/* ---------- Planning / slots ---------- */
+.slot-card{
+  background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.025));
+  border: 1px solid rgba(255,255,255,.10);
+  border-radius: var(--radius);
+  padding: 18px;
+  transition: transform .15s ease, border-color .15s ease, background .15s ease;
+  min-height: 150px;
+}
+.slot-card:hover{
+  transform: translateY(-2px);
+  border-color: rgba(255,255,255,.16);
+  background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.03));
+}
+.slot-day{
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: .9px;
+  margin-bottom: 2px;
+}
+.slot-meta{
+  color: var(--muted);
+  font-size: .92rem;
+}
+.slot-btn{
+  border: 1px solid rgba(255,255,255,.18) !important;
+  color: rgba(255,255,255,.95) !important;
+  background: rgba(0,0,0,.12) !important;
+  border-radius: 999px !important;
+  padding: .45rem .85rem !important;
+  font-weight: 800 !important;
+  transition: transform .12s ease, background .12s ease, border-color .12s ease;
+}
+.slot-btn:hover{
+  transform: translateY(-1px);
+  background: rgba(255,255,255,.07) !important;
+  border-color: rgba(255,255,255,.32) !important;
+}
+.slot-btn.is-selected{
+  background: var(--accent) !important;
+  color: #111 !important;
+  border-color: transparent !important;
+}
+.slot-btn:disabled{
+  opacity: .35;
+  cursor: not-allowed;
+}
+
+/* ---------- Gallery (avant/après) ---------- */
+.gallery-grid .gallery-item{
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(255,255,255,.03);
+}
+.gallery-grid img{
+  width: 100%;
+  height: 240px;
+  object-fit: cover;
+  display: block;
+}
+
+/* ---------- Footer ---------- */
+footer{
+  border-top: 1px solid rgba(255,255,255,.08);
+  background: rgba(10,12,16,.55);
+  backdrop-filter: blur(10px);
+}
+
+/* ---------- Small tweaks ---------- */
+hr{
+  border-color: rgba(255,255,255,.12);
+  opacity: 1;
+}

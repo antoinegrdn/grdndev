@@ -1,0 +1,9 @@
+@csrf
+<div class="row g-3">
+    <div class="col-md-6"><label class="form-label">Bien</label><select class="form-select" name="property_id">@foreach($properties as $property)<option value="{{ $property->id }}" @selected(old('property_id', $incident->property_id)==$property->id)>{{ $property->name }}</option>@endforeach</select></div>
+    <div class="col-md-6"><label class="form-label">Reservation</label><select class="form-select" name="reservation_id"><option value="">Aucune</option>@foreach($reservations as $reservation)<option value="{{ $reservation->id }}" @selected(old('reservation_id', $incident->reservation_id)==$reservation->id)>{{ $reservation->guest_name }}</option>@endforeach</select></div>
+    <div class="col-md-6"><label class="form-label">Statut</label><select class="form-select" name="status">@foreach(['open'=>'Ouvert','in_progress'=>'En cours','resolved'=>'Resolu'] as $key=>$label)<option value="{{ $key }}" @selected(old('status', $incident->status ?? 'open')==$key)>{{ $label }}</option>@endforeach</select></div>
+    <div class="col-md-6"><label class="form-label">Priorite</label><select class="form-select" name="priority">@foreach(['low'=>'Basse','medium'=>'Moyenne','high'=>'Haute'] as $key=>$label)<option value="{{ $key }}" @selected(old('priority', $incident->priority ?? 'medium')==$key)>{{ $label }}</option>@endforeach</select></div>
+    <div class="col-12"><label class="form-label">Titre</label><input class="form-control" name="title" value="{{ old('title', $incident->title) }}" required></div>
+    <div class="col-12"><label class="form-label">Description</label><textarea class="form-control" name="description" rows="5" required>{{ old('description', $incident->description) }}</textarea></div>
+</div><div class="mt-4"><button class="btn btn-primary">Enregistrer</button><a href="{{ route('incidents.index') }}" class="btn btn-outline-secondary">Retour</a></div>

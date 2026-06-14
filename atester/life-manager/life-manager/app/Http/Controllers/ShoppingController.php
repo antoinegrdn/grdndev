@@ -4,12 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\ShoppingItem;
 use App\Models\ShoppingList;
-use Illuminate\Http\Request;
+use App\Http\Requests\Shopping\StoreShoppingItemRequest;
 
 class ShoppingController extends Controller
 {
-    private function household() { return auth()->user()->currentHousehold(); }
-
     private function getOrCreateList(): ShoppingList
     {
         $household = $this->household();
@@ -29,15 +27,9 @@ class ShoppingController extends Controller
         return view('shopping.index', compact('list', 'items', 'byAisle', 'members'));
     }
 
-    public function store(Request $request)
+    public function store(StoreShoppingItemRequest $request)
     {
-        $data = $request->validate([
-            'name'         => 'required|string|max:255',
-            'aisle'        => 'nullable|string|max:100',
-            'quantity'     => 'nullable|numeric|min:0.1',
-            'unit'         => 'nullable|string|max:30',
-            'is_recurring' => 'boolean',
-        ]);
+        $data = $request->validated();
 
         $list = $this->getOrCreateList();
 
@@ -51,7 +43,7 @@ class ShoppingController extends Controller
             'is_recurring'     => $request->boolean('is_recurring'),
         ]);
 
-        if ($request->expectsJson()) {
+        if (request()->expectsJson()) {
             return response()->json(['success' => true]);
         }
         return back();
@@ -59,10 +51,10 @@ class ShoppingController extends Controller
 
     public function toggle(ShoppingItem $item)
     {
-        abort_if($item->list->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $item);
         $item->update(['is_checked' => !$item->is_checked]);
 
-        if ($request = request()->expectsJson()) {
+        if (request()->expectsJson()) {
             return response()->json(['is_checked' => $item->is_checked]);
         }
         return back();
@@ -70,7 +62,7 @@ class ShoppingController extends Controller
 
     public function destroy(ShoppingItem $item)
     {
-        abort_if($item->list->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $item);
         $item->delete();
         return back();
     }

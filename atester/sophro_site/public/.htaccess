@@ -1,0 +1,3 @@
+# public/.htaccess
+# If you deploy with Apache, you can point DocumentRoot to /public.
+Options -Indexes

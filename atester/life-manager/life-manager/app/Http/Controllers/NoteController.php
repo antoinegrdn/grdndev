@@ -2,27 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Note\NoteRequest;
 use App\Models\Note;
-use Illuminate\Http\Request;
 
 class NoteController extends Controller
 {
-    private function household() { return auth()->user()->currentHousehold(); }
-
     public function index()
     {
         $notes = $this->household()->notes()->with('user')->get();
         return view('notes.index', compact('notes'));
     }
 
-    public function store(Request $request)
+    public function store(NoteRequest $request)
     {
-        $data = $request->validate([
-            'title'     => 'required|string|max:255',
-            'content'   => 'nullable|string',
-            'color'     => 'nullable|string|max:7',
-            'is_pinned' => 'boolean',
-        ]);
+        $data = $request->validated();
         $data['household_id'] = $this->household()->id;
         $data['user_id']      = auth()->id();
         $data['is_pinned']    = $request->boolean('is_pinned');
@@ -31,16 +24,11 @@ class NoteController extends Controller
         return back()->with('success', 'Note créée !');
     }
 
-    public function update(Request $request, Note $note)
+    public function update(NoteRequest $request, Note $note)
     {
-        abort_if($note->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $note);
 
-        $data = $request->validate([
-            'title'     => 'required|string|max:255',
-            'content'   => 'nullable|string',
-            'color'     => 'nullable|string|max:7',
-            'is_pinned' => 'boolean',
-        ]);
+        $data = $request->validated();
         $data['is_pinned'] = $request->boolean('is_pinned');
 
         $note->update($data);
@@ -49,14 +37,14 @@ class NoteController extends Controller
 
     public function destroy(Note $note)
     {
-        abort_if($note->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $note);
         $note->delete();
         return back();
     }
 
     public function togglePin(Note $note)
     {
-        abort_if($note->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $note);
         $note->update(['is_pinned' => !$note->is_pinned]);
         return back();
     }

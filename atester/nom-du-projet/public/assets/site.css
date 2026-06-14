@@ -1,0 +1,40 @@
+body {
+  color: var(--text-color);
+  background: var(--bg-color);
+}
+.site-navbar {
+  background: rgba(255,255,255,.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(0,0,0,.06);
+}
+.site-logo { width: 42px; height: 42px; object-fit: cover; border-radius: 10px; }
+.hero-section {
+  background: linear-gradient(180deg, rgba(13,110,253,.06), rgba(255,255,255,0));
+}
+.hero-placeholder {
+  min-height: 380px;
+  background: #eef2f7;
+  color: #64748b;
+}
+.hero-image { max-height: 520px; width: 100%; object-fit: cover; }
+.section-title { font-weight: 800; color: var(--secondary-color); }
+.btn-primary-custom {
+  background: var(--primary-color);
+  border-color: var(--primary-color);
+  color: #fff;
+}
+.btn-primary-custom:hover { opacity: .92; color: #fff; }
+.info-card, .service-card, .testimonial-card, .contact-form-card, .zone-box {
+  background: #fff;
+  border-radius: 1.25rem;
+  padding: 1.5rem;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .08);
+}
+.service-card-highlighted { border: 2px solid var(--primary-color); }
+.service-icon { font-size: 1.75rem; color: var(--primary-color); }
+.gallery-card img { aspect-ratio: 4 / 3; object-fit: cover; width: 100%; }
+.testimonial-card i { color: #f59e0b; }
+.contact-list { display: grid; gap: .75rem; }
+.contact-list i { color: var(--primary-color); margin-right: .4rem; }
+.map-embed iframe { width: 100%; min-height: 320px; border: 0; }
+.site-footer { border-top: 1px solid rgba(0,0,0,.06); background: #fff; }

@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Vehicle extends Model
 {
+    use HasFactory;
     protected $fillable = [
         'household_id','user_id','name','type','brand','model','year','plate',
         'color','vin','mileage','insurance_expiry','ct_date','next_ct_date','notes',

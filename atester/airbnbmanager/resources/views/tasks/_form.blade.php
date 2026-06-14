@@ -1,0 +1,12 @@
+@csrf
+<div class="row g-3">
+    <div class="col-md-4"><label class="form-label">Bien</label><select class="form-select" name="property_id" required>@foreach($properties as $property)<option value="{{ $property->id }}" @selected(old('property_id', $task->property_id)==$property->id)>{{ $property->name }}</option>@endforeach</select></div>
+    <div class="col-md-4"><label class="form-label">Reservation</label><select class="form-select" name="reservation_id"><option value="">Aucune</option>@foreach($reservations as $reservation)<option value="{{ $reservation->id }}" @selected(old('reservation_id', $task->reservation_id)==$reservation->id)>{{ $reservation->guest_name }} - {{ $reservation->checkin_date->format('d/m/Y') }}</option>@endforeach</select></div>
+    <div class="col-md-4"><label class="form-label">Assignee</label><select class="form-select" name="assigned_to"><option value="">Non assignee</option>@foreach($staff as $member)<option value="{{ $member->id }}" @selected(old('assigned_to', $task->assigned_to)==$member->id)>{{ $member->name }}</option>@endforeach</select></div>
+    <div class="col-md-3"><label class="form-label">Type</label><select class="form-select" name="type">@foreach(['cleaning'=>'Menage','inspection'=>'Inspection','preparation'=>'Preparation'] as $key=>$label)<option value="{{ $key }}" @selected(old('type', $task->type)==$key)>{{ $label }}</option>@endforeach</select></div>
+    <div class="col-md-3"><label class="form-label">Statut</label><select class="form-select" name="status">@foreach(['pending'=>'A faire','in_progress'=>'En cours','done'=>'Terminee'] as $key=>$label)<option value="{{ $key }}" @selected(old('status', $task->status ?? 'pending')==$key)>{{ $label }}</option>@endforeach</select></div>
+    <div class="col-md-6"><label class="form-label">Echeance</label><input class="form-control" name="due_at" type="datetime-local" value="{{ old('due_at', optional($task->due_at)->format('Y-m-d\\TH:i')) }}" required></div>
+    <div class="col-12"><label class="form-label">Titre</label><input class="form-control" name="title" value="{{ old('title', $task->title) }}" required></div>
+    <div class="col-12"><label class="form-label">Description</label><textarea class="form-control" name="description" rows="4">{{ old('description', $task->description) }}</textarea></div>
+</div>
+<div class="mt-4"><button class="btn btn-primary">Enregistrer</button><a href="{{ route('tasks.index') }}" class="btn btn-outline-secondary">Retour</a></div>

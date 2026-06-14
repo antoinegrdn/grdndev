@@ -5,15 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Budget;
 use App\Models\Expense;
 use App\Models\ExpenseSplit;
+use App\Http\Requests\Expense\StoreExpenseRequest;
 use Illuminate\Http\Request;
 
 class ExpenseController extends Controller
 {
-    private function household()
-    {
-        return auth()->user()->currentHousehold();
-    }
-
     public function index(Request $request)
     {
         $household = $this->household();
@@ -53,25 +49,12 @@ class ExpenseController extends Controller
         ));
     }
 
-    public function store(Request $request)
+    public function store(StoreExpenseRequest $request)
     {
         $household = $this->household();
         $members   = $household->members;
 
-        $data = $request->validate([
-            'title'               => 'required|string|max:255',
-            'description'         => 'nullable|string',
-            'amount'              => 'required|numeric|min:0.01',
-            'category'            => 'required|in:courses,loyer,sante,transport,loisirs,ecole,autre',
-            'date'                => 'required|date',
-            'paid_by'             => 'required|exists:users,id',
-            'split_type'          => 'required|in:equal,custom',
-            'splits'              => 'nullable|array',
-            'is_recurring'        => 'nullable|boolean',
-            'recurring_frequency' => 'nullable|in:weekly,monthly,yearly',
-            'recurring_day'       => 'nullable|integer|min:1|max:31',
-            'recurring_end_date'  => 'nullable|date',
-        ]);
+        $data = $request->validated();
 
         $expense = Expense::create([
             'household_id'        => $household->id,
@@ -120,7 +103,7 @@ class ExpenseController extends Controller
 
     public function destroy(Expense $expense)
     {
-        abort_if($expense->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $expense);
         $expense->splits()->delete();
         $expense->delete();
 
@@ -129,7 +112,7 @@ class ExpenseController extends Controller
 
     public function settle(Request $request, Expense $expense)
     {
-        abort_if($expense->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $expense);
 
         $expense->splits()->where('user_id', auth()->id())->update(['settled' => true]);
 

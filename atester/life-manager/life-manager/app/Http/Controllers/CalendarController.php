@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Event;
 use App\Models\Reminder;
+use App\Http\Requests\Calendar\StoreEventRequest;
+use App\Http\Requests\Calendar\UpdateEventRequest;
 use Illuminate\Http\Request;
 
 class CalendarController extends Controller
@@ -19,9 +21,26 @@ class CalendarController extends Controller
         'vacances'    => ['autre',     7, 'Vacances dans 1 semaine'],
     ];
 
-    private function household()
+    private function formatCalendarEvent(Event $event): array
     {
-        return auth()->user()->currentHousehold();
+        return [
+            'id'    => $event->id,
+            'title' => $event->title,
+            'start' => \Carbon\Carbon::parse($event->start_at->format('Y-m-d H:i:s'), 'Europe/Paris')->utc()->toIso8601String(),
+            'end'   => $event->end_at ? \Carbon\Carbon::parse($event->end_at->format('Y-m-d H:i:s'), 'Europe/Paris')->utc()->toIso8601String() : null,
+            'color' => $event->color,
+            'allDay'=> $event->all_day,
+            'extendedProps' => [
+                'category'       => $event->category,
+                'location'       => $event->location,
+                'description'    => $event->description,
+                'assigned_to'    => $event->assignedTo?->name,
+                'assigned_to_id' => $event->assigned_to,
+                'start_local'    => $event->start_at->format('Y-m-d\TH:i'),
+                'end_local'      => $event->end_at?->format('Y-m-d\TH:i'),
+                'time_label'     => $event->start_at->format('H\hi'),
+            ],
+        ];
     }
 
     public function index(Request $request)
@@ -33,28 +52,17 @@ class CalendarController extends Controller
         $year  = $request->input('year', now()->year);
 
         $events = $household->events()
-            ->whereYear('start_at', $year)
-            ->whereMonth('start_at', $month)
             ->with(['creator', 'assignedTo'])
             ->get();
 
-        return view('calendar.index', compact('household', 'events', 'members', 'month', 'year'));
+        $calendarEvents = $events->map(fn($event) => $this->formatCalendarEvent($event));
+
+        return view('calendar.index', compact('household', 'events', 'calendarEvents', 'members', 'month', 'year'));
     }
 
-    public function store(Request $request)
+    public function store(StoreEventRequest $request)
     {
-        $data = $request->validate([
-            'title'       => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'category'    => 'required|in:rdv_medical,ecole,sport,sortie,ct_auto,ct_moto,rdv_garage,anniversaire,vacances,travail,maison,autre',
-            'start_at'    => 'required|date',
-            'end_at'      => 'nullable|date|after_or_equal:start_at',
-            'all_day'     => 'boolean',
-            'color'       => 'nullable|string|max:7',
-            'location'    => 'nullable|string|max:255',
-            'assigned_to' => 'nullable|exists:users,id',
-            'auto_reminder' => 'nullable|boolean',
-        ]);
+        $data = $request->validated();
 
         $household = $this->household();
         $data['household_id'] = $household->id;
@@ -87,21 +95,11 @@ class CalendarController extends Controller
         return back()->with('success', 'Événement ajouté !');
     }
 
-    public function update(Request $request, Event $event)
+    public function update(UpdateEventRequest $request, Event $event)
     {
-        abort_if($event->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $event);
 
-        $data = $request->validate([
-            'title'       => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'category'    => 'required|in:rdv_medical,ecole,sport,sortie,ct_auto,ct_moto,rdv_garage,anniversaire,vacances,travail,maison,autre',
-            'start_at'    => 'required|date',
-            'end_at'      => 'nullable|date',
-            'all_day'     => 'boolean',
-            'color'       => 'nullable|string|max:7',
-            'location'    => 'nullable|string|max:255',
-            'assigned_to' => 'nullable|exists:users,id',
-        ]);
+        $data = $request->validated();
         $data['all_day'] = $request->boolean('all_day');
 
         $event->update($data);
@@ -111,7 +109,7 @@ class CalendarController extends Controller
 
     public function destroy(Event $event)
     {
-        abort_if($event->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $event);
         $event->delete();
 
         return back()->with('success', 'Événement supprimé.');
@@ -119,24 +117,11 @@ class CalendarController extends Controller
 
     public function apiEvents(Request $request)
     {
-        $household = $this->household();
-        $events = $household->events()
+        $events = $this->household()
+            ->events()
             ->with('assignedTo')
             ->get()
-            ->map(fn($e) => [
-                'id'    => $e->id,
-                'title' => $e->title,
-                'start' => $e->start_at->toIso8601String(),
-                'end'   => $e->end_at?->toIso8601String(),
-                'color' => $e->color,
-                'allDay'=> $e->all_day,
-                'extendedProps' => [
-                    'category'    => $e->category,
-                    'location'    => $e->location,
-                    'description' => $e->description,
-                    'assigned_to' => $e->assignedTo?->name,
-                ],
-            ]);
+            ->map(fn($event) => $this->formatCalendarEvent($event));
 
         return response()->json($events);
     }

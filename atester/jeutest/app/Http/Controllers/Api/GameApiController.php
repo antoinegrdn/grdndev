@@ -1,0 +1,666 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Building;
+use App\Models\Claim;
+use App\Models\GameCharacter;
+use App\Models\MapTile;
+use App\Models\Movement;
+use App\Models\Profession;
+use App\Models\Recipe;
+use App\Models\Trade;
+use App\Services\BuildingService;
+use App\Services\BuildingStorageService;
+use App\Services\CharacterService;
+use App\Services\ClaimService;
+use App\Services\CraftingService;
+use App\Services\GatheringService;
+use App\Services\GuildService;
+use App\Services\MarketService;
+use App\Services\StatService;
+use App\Services\MiningService;
+use App\Services\MovementService;
+use App\Services\MapColorResourceService;
+use App\Services\ProfessionSelectionService;
+use App\Services\ProgressionService;
+use App\Services\WorldGeneratorService;
+use App\Services\DeathService;
+use App\Services\LykhanService;
+use App\Services\ZoneService;
+use App\Models\GroundLoot;
+use App\Models\GuildMember;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Throwable;
+
+class GameApiController extends Controller
+{
+    public function state(Request $request): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        app(MovementService::class)->completeIfArrived($character);
+        $gathering = app(GatheringService::class);
+        $completedGathering = $gathering->completeReadyActions($character);
+        $completedMining = app(MiningService::class)->completeReadyActions($character);
+        $activeMining = app(MiningService::class)->activeFor($character);
+        $character = $character->fresh(['inventory.item', 'skills.profession', 'city', 'race']);
+        $activeGathering = $gathering->activeFor($character);
+        $gatheringResult = $completedGathering ?: $gathering->consumeResult($character);
+        if ($completedGathering) {
+            $gathering->consumeResult($character);
+        }
+        $mapResources = app(MapColorResourceService::class);
+        $positionX = (float) ($character->precise_x ?? $character->x);
+        $positionY = (float) ($character->precise_y ?? $character->y);
+        $currentTile = app(WorldGeneratorService::class)->tile((int) floor($positionX), (int) floor($positionY));
+        $currentBiome = $mapResources->biomeFor($positionX, $positionY, $currentTile);
+        $buildingService = app(BuildingService::class);
+        $nearbyBuildings = collect($buildingService->nearbyBuildings($character));
+        $nearbyBuildingKeys = $nearbyBuildings
+            ->map(fn (Building $building) => $building->key ?? $building->building_type)
+            ->filter()
+            ->unique()
+            ->values();
+        $professionSelection = app(ProfessionSelectionService::class);
+        $selectedProfessionKeys = $professionSelection->selectedKeys($character);
+        $inventoryByKey = $character->inventory->groupBy(fn ($stack) => $stack->item->key)
+            ->map(fn ($stacks) => $stacks->sum('quantity'));
+
+        $professionSelectionLocked = $professionSelection->isLocked($character);
+
+        return response()->json([
+            'character' => $character,
+            'movement' => Movement::where('character_id', $character->id)->whereNull('completed_at')->latest()->first(),
+            'mining_action' => $activeMining,
+            'mining_result' => $completedMining?->result,
+            'gathering_action' => $activeGathering,
+            'gathering_result' => $gatheringResult,
+            'nearby_buildings' => $nearbyBuildings->map(fn (Building $building) => [
+                'id' => $building->id,
+                'key' => $building->key ?? $building->building_type,
+                'name' => $building->name,
+                'distance_m' => (int) round($buildingService->distanceToBuilding($positionX, $positionY, $building) * 1000),
+            ])->values(),
+            'profession_selection' => [
+                'locked' => $professionSelectionLocked,
+                'selected' => $selectedProfessionKeys,
+                'max' => ProfessionSelectionService::MAX_SELECTED,
+            ],
+            'current_terrain' => [
+                'x' => (int) floor($positionX),
+                'y' => (int) floor($positionY),
+                'biome' => $currentBiome['key'],
+                'biome_label' => $currentBiome['label'],
+                'quality' => $currentTile->resource_quality,
+                'resources' => $mapResources->resourcesAt($positionX, $positionY, $currentTile),
+            ],
+            'inventory' => $character->inventory->map(fn ($stack) => [
+                'id' => $stack->id,
+                'item' => $stack->item->name,
+                'key' => $stack->item->key,
+                'type' => $stack->item->type,
+                'quantity' => $stack->quantity,
+                'quality' => $stack->quality,
+                'durability' => $stack->durability,
+                'weight' => $stack->item->weight,
+            ]),
+            'skills' => $character->skills->map(fn ($skill) => [
+                'key' => $skill->profession->key,
+                'name' => $skill->profession->name,
+                'tree' => $skill->profession->tree,
+                'level' => $skill->level,
+                'xp' => $skill->xp,
+                'next_level_xp' => max(50, $skill->level * 50),
+                'specialized' => $skill->specialized,
+                'selected' => $skill->selected_at !== null,
+            ])->filter(fn ($skill) => $skill['selected'] && $this->visibleProfessionKey($skill['key']))->values(),
+            'profession_tree' => $this->professionTree($professionSelectionLocked ? $selectedProfessionKeys->all() : null),
+            'recipes' => Recipe::with(['ingredients.item', 'resultItem', 'profession'])->get()->map(fn ($recipe) => [
+                'key' => $recipe->key,
+                'name' => $recipe->name,
+                'type' => $recipe->type,
+                'profession_key' => $recipe->profession?->key,
+                'profession' => $recipe->profession?->name,
+                'result' => $recipe->resultItem?->name ?? $recipe->result_building_key,
+                'seconds' => $recipe->craft_seconds,
+                'required_level' => $recipe->required_level,
+                'station_key' => $recipe->station_key,
+                'station_available' => ! $recipe->station_key || $nearbyBuildingKeys->contains($recipe->station_key),
+                'profession_selected' => ! $recipe->profession || $selectedProfessionKeys->contains($recipe->profession->key),
+                'level_available' => ! $recipe->profession || app(ProgressionService::class)->level($character, $recipe->profession->key) >= $recipe->required_level,
+                'ingredients_available' => $recipe->ingredients->every(fn ($ingredient) => ($inventoryByKey[$ingredient->item->key] ?? 0) >= $ingredient->quantity),
+                'ingredients' => $recipe->ingredients->map(fn ($ingredient) => [
+                    'key' => $ingredient->item->key,
+                    'item' => $ingredient->item->name,
+                    'quantity' => $ingredient->quantity,
+                ]),
+            ]),
+            'buildings' => Building::with(['city.guild'])
+                ->whereBetween('x', [$character->x - 12, $character->x + 12])
+                ->whereBetween('y', [$character->y - 12, $character->y + 12])
+                ->get()
+                ->map(fn (Building $building) => $this->buildingPayload($building, $request->user()->id)),
+            'claims' => Claim::with(['owner', 'buildings'])
+                ->whereBetween('x', [$character->x - 40, $character->x + 40])
+                ->whereBetween('y', [$character->y - 40, $character->y + 40])
+                ->get()
+                ->map(fn (Claim $claim) => app(ClaimService::class)->payload($claim, $request->user()->id)),
+            'nearby_zones'       => app(ZoneService::class)->nearbyFor($character),
+            'wallet_copper'      => app(MarketService::class)->totalCopper($character),
+            'nearby_characters'  => $this->nearbyCharacters($character, $positionX, $positionY),
+            'guild'              => $this->guildPayload($character),
+            'needs_setup'        => $character->race_id === null,
+            'stats'              => $character->race_id ? app(StatService::class)->getStats($character) : null,
+            'computed_stats'     => $character->race_id ? app(StatService::class)->computedValues($character) : null,
+            'race'               => $character->race,
+            'is_dead'            => $character->died_at !== null,
+            'died_at'            => $character->died_at?->toDateTimeString(),
+            'held_cartes'        => app(DeathService::class)->getHeldCartes($character)->map(fn ($c) => [
+                'id'                  => $c->id,
+                'dead_character_name' => $c->dead_character_name,
+                'dead_character_race' => $c->dead_character_race,
+                'held_since'          => $c->held_since?->toDateTimeString(),
+            ])->values(),
+            'lykhan'             => app(LykhanService::class)->statusForCharacter($character),
+            'ground_loot'        => GroundLoot::nearPoint($positionX, $positionY, 0.5)
+                ->map(fn ($loot) => [
+                    'id'         => $loot->id,
+                    'x'          => (float) $loot->x,
+                    'y'          => (float) $loot->y,
+                    'items'      => $loot->items,
+                    'owner_name' => $loot->dropped_by_name,
+                    'expires_at' => $loot->expires_at?->toDateTimeString(),
+                ])->values(),
+        ]);
+    }
+
+    private function visibleProfessionKey(string $key): bool
+    {
+        static $keys = null;
+
+        if ($keys === null) {
+            $keys = Profession::query()
+                ->where('bonuses->visible', true)
+                ->whereIn('key', ProfessionSelectionService::SELECTABLE_KEYS)
+                ->pluck('key')
+                ->flip();
+        }
+
+        return $keys->has($key);
+    }
+
+    private function professionTree(?array $onlyKeys = null): array
+    {
+        $professions = Profession::with(['unlocks', 'specializations'])
+            ->where('bonuses->visible', true)
+            ->whereIn('key', ProfessionSelectionService::SELECTABLE_KEYS)
+            ->when($onlyKeys !== null, fn ($query) => $query->whereIn('key', $onlyKeys))
+            ->get()
+            ->sortBy(fn (Profession $profession) => sprintf(
+                '%02d-%03d',
+                $profession->bonuses['category_order'] ?? 99,
+                $profession->bonuses['order'] ?? 99
+            ));
+
+        return $professions
+            ->groupBy('tree')
+            ->map(fn ($items, $category) => [
+                'key' => $category,
+                'name' => $category,
+                'sigil' => $this->categorySigil($category),
+                'order' => $items->first()->bonuses['category_order'] ?? 99,
+                'professions' => $items->map(fn (Profession $profession) => [
+                    'key' => $profession->key,
+                    'name' => $profession->name,
+                    'category' => $profession->tree,
+                    'sigil' => $profession->bonuses['sigil'] ?? strtoupper(substr($profession->name, 0, 2)),
+                    'branches' => $profession->bonuses['branches'] ?? [],
+                    'bonus_labels' => $profession->bonuses['bonus_labels'] ?? [],
+                    'economic_role' => $profession->bonuses['economic_role'] ?? '',
+                    'unlocks' => $profession->unlocks->map(fn ($unlock) => [
+                        'level' => $unlock->level,
+                        'label' => $unlock->label,
+                        'type' => $unlock->type,
+                        'description' => $unlock->description,
+                    ])->values(),
+                    'specializations' => $profession->specializations->map(fn ($specialization) => [
+                        'name' => $specialization->name,
+                        'description' => $specialization->description,
+                        'required_level' => $specialization->required_level,
+                    ])->values(),
+                ])->values(),
+            ])
+            ->sortBy('order')
+            ->values()
+            ->all();
+    }
+
+    private function categorySigil(string $category): string
+    {
+        return match ($category) {
+            'Recolte' => 'R',
+            'Transformation' => 'T',
+            'Construction' => 'C',
+            'Agriculture' => 'A',
+            'Combat' => 'CB',
+            'Social' => 'S',
+            default => strtoupper(substr($category, 0, 2)),
+        };
+    }
+
+    public function map(Request $request): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        $radius = min(30, max(6, (int) $request->integer('radius', 12)));
+        $world = app(WorldGeneratorService::class);
+        $mapResources = app(MapColorResourceService::class);
+        $world->ensureChunk($character->x, $character->y, $radius);
+
+        $tiles = MapTile::with(['nodes.resource', 'resourceNodes'])
+            ->whereBetween('x', [$character->x - $radius, $character->x + $radius])
+            ->whereBetween('y', [$character->y - $radius, $character->y + $radius])
+            ->get()
+            ->map(function (MapTile $tile) use ($world, $mapResources) {
+                $world->ensureNodesFor($tile);
+                $world->ensureMiningNodesFor($tile);
+                $profile = $world->geologyProfile($tile);
+                $biome = $mapResources->biomeFor($tile->x + 0.5, $tile->y + 0.5, $tile);
+                $freshTile = $tile->fresh(['nodes.resource', 'resourceNodes']);
+
+                return [
+                    'x' => $tile->x,
+                    'y' => $tile->y,
+                    'terrain' => $tile->terrain,
+                    'biome' => $biome['key'],
+                    'biome_label' => $biome['label'],
+                    'walkable' => $world->isWalkable($tile->x + 0.5, $tile->y + 0.5),
+                    'quality' => $tile->resource_quality,
+                    'difficulty' => $tile->difficulty,
+                    'road' => $tile->has_road,
+                    'geology_profile' => $profile['name'],
+                    'resources' => $mapResources->resourcesForTile($tile),
+                    'mining_nodes' => $freshTile->resourceNodes->map(fn ($node) => [
+                        'id' => $node->id,
+                        'resource_type' => $node->resource_type,
+                        'type' => $node->type ?? $node->resource_type,
+                        'x' => (float) ($node->x ?? ($tile->x + 0.5)),
+                        'y' => (float) ($node->y ?? ($tile->y + 0.5)),
+                        'radius' => (float) ($node->radius ?? 0.45),
+                        'quality' => $node->quality,
+                        'reserve_remaining' => $node->reserve_remaining,
+                        'reserve_total' => $node->reserve_total,
+                        'rarity' => $node->rarity,
+                    ])->values(),
+                ];
+            });
+
+        $claims = Claim::with(['owner', 'buildings'])
+            ->where(function ($query) use ($character, $radius, $request) {
+                $query->where('owner_id', $request->user()->id)
+                    ->orWhere(function ($query) use ($character, $radius) {
+                        $query->whereBetween('x', [$character->x - $radius - 30, $character->x + $radius + 30])
+                            ->whereBetween('y', [$character->y - $radius - 30, $character->y + $radius + 30]);
+                    });
+            })
+            ->get()
+            ->map(fn (Claim $claim) => app(ClaimService::class)->payload($claim, $request->user()->id));
+
+        $regions = $world->regionsNear($character->x, $character->y, $radius)
+            ->map(fn ($region) => [
+                'id' => $region->id,
+                'name' => $region->name,
+                'polygon' => $region->polygon,
+                'biome' => $region->biome,
+                'owner_city_id' => $region->owner_city_id,
+                'quality_modifier' => $region->quality_modifier,
+            ]);
+
+        return response()->json(['tiles' => $tiles, 'regions' => $regions, 'buildings' => [], 'claims' => $claims]);
+    }
+
+    public function placeClaim(Request $request): JsonResponse
+    {
+        $data = $request->validate(['x' => ['required', 'numeric'], 'y' => ['required', 'numeric']]);
+
+        try {
+            $claim = app(ClaimService::class)->place(
+                app(CharacterService::class)->firstOrCreateFor($request->user()),
+                (float) $data['x'],
+                (float) $data['y']
+            );
+
+            return response()->json(['claim' => app(ClaimService::class)->payload($claim, $request->user()->id)]);
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function claim(Request $request, Claim $claim): JsonResponse
+    {
+        return response()->json(['claim' => app(ClaimService::class)->payload($claim, $request->user()->id)]);
+    }
+
+    public function buildClaim(Request $request, Claim $claim): JsonResponse
+    {
+        $data = $request->validate(['recipe' => ['required', 'string']]);
+
+        try {
+            $claim = app(ClaimService::class)->build(
+                app(CharacterService::class)->firstOrCreateFor($request->user()),
+                $claim,
+                $data['recipe']
+            );
+
+            return response()->json(['claim' => app(ClaimService::class)->payload($claim, $request->user()->id)]);
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function building(Request $request, Building $building): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        $distance = abs($character->x - $building->x) + abs($character->y - $building->y);
+
+        if ($distance > 2) {
+            return response()->json(['message' => 'Batiment trop eloigne.'], 422);
+        }
+
+        return response()->json([
+            'building' => $this->buildingPayload($building, $request->user()->id),
+            'storage' => app(BuildingStorageService::class)->summary($building),
+            'inventory' => $character->fresh('inventory.item')->inventory->map(fn ($stack) => [
+                'id' => $stack->id,
+                'item' => $stack->item->name,
+                'key' => $stack->item->key,
+                'quantity' => $stack->quantity,
+                'quality' => $stack->quality,
+                'durability' => $stack->durability,
+            ])->values(),
+        ]);
+    }
+
+    public function transferBuilding(Request $request, Building $building): JsonResponse
+    {
+        $data = $request->validate([
+            'direction' => ['required', 'in:to_building,to_character'],
+            'stack_id' => ['required', 'integer'],
+            'quantity' => ['required', 'integer', 'min:1'],
+        ]);
+
+        try {
+            $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+            $storage = app(BuildingStorageService::class);
+            $summary = $data['direction'] === 'to_building'
+                ? $storage->transferToBuilding($character, $building, $data['stack_id'], $data['quantity'])
+                : $storage->transferToCharacter($character, $building, $data['stack_id'], $data['quantity']);
+
+            return response()->json([
+                'storage' => $summary,
+                'inventory' => $character->fresh('inventory.item')->inventory->map(fn ($stack) => [
+                    'id' => $stack->id,
+                    'item' => $stack->item->name,
+                    'key' => $stack->item->key,
+                    'quantity' => $stack->quantity,
+                    'quality' => $stack->quality,
+                    'durability' => $stack->durability,
+                ])->values(),
+            ]);
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function move(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'x' => ['required', 'numeric'],
+            'y' => ['required', 'numeric'],
+            'mode' => ['nullable', 'in:walk,run'],
+        ]);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        try {
+            $movement = app(MovementService::class)->start($character, (float) $data['x'], (float) $data['y'], $data['mode'] ?? 'walk');
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['movement' => $movement]);
+    }
+
+    public function toggleRun(Request $request): JsonResponse
+    {
+        try {
+            $movement = app(MovementService::class)->toggleRun(
+                app(CharacterService::class)->firstOrCreateFor($request->user())
+            );
+
+            return response()->json(['movement' => $movement]);
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function selectProfessions(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'professions' => ['required', 'array', 'size:3'],
+            'professions.*' => ['required', 'string'],
+        ]);
+
+        try {
+            $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+            app(ProfessionSelectionService::class)->select($character, $data['professions']);
+
+            return response()->json(['selected' => app(ProfessionSelectionService::class)->selectedKeys($character)]);
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function mine(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'x' => ['required', 'numeric'],
+            'y' => ['required', 'numeric'],
+        ]);
+
+        try {
+            return response()->json(['mining_action' => app(MiningService::class)->start(
+                app(CharacterService::class)->firstOrCreateFor($request->user()),
+                (float) $data['x'],
+                (float) $data['y']
+            )]);
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function gather(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'resource' => ['required', 'string'],
+        ]);
+
+        try {
+            $result = app(GatheringService::class)->start(
+                app(CharacterService::class)->firstOrCreateFor($request->user()),
+                $data['resource']
+            );
+
+            return response()->json(['gathering_action' => $result]);
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function craft(Request $request): JsonResponse
+    {
+        $data = $request->validate(['recipe' => ['required', 'string']]);
+
+        try {
+            return response()->json(['result' => app(CraftingService::class)->craft(
+                app(CharacterService::class)->firstOrCreateFor($request->user()),
+                $data['recipe']
+            )]);
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function build(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'recipe' => ['required', 'string'],
+            'x' => ['required', 'numeric'],
+            'y' => ['required', 'numeric'],
+        ]);
+
+        try {
+            return response()->json(['building' => app(BuildingService::class)->build(
+                app(CharacterService::class)->firstOrCreateFor($request->user()),
+                $data['recipe'],
+                (float) $data['x'],
+                (float) $data['y']
+            )]);
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function pickupLoot(Request $request): JsonResponse
+    {
+        $data      = $request->validate(['ground_loot_id' => 'required|integer']);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+
+        try {
+            $picked = app(DeathService::class)->pickupLoot($character, $data['ground_loot_id']);
+            return response()->json(['message' => 'Loot ramassé.', 'items' => $picked]);
+        } catch (\Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+    }
+
+    private function nearbyCharacters(GameCharacter $character, float $px, float $py): array
+    {
+        $knownIds = Trade::where(fn ($q) => $q->where('initiator_id', $character->id)->orWhere('receiver_id', $character->id))
+            ->get(['initiator_id', 'receiver_id'])
+            ->flatMap(fn ($t) => [$t->initiator_id, $t->receiver_id])
+            ->filter(fn ($id) => $id !== $character->id)
+            ->unique()
+            ->flip();
+
+        // Charge les infos de guilde du joueur courant
+        $myMember = GuildMember::where('character_id', $character->id)->first();
+        $myGuildId = $myMember?->guild_id;
+        $myGroupId = $myMember?->group_id;
+
+        $nearbies = GameCharacter::query()
+            ->where('id', '!=', $character->id)
+            ->whereBetween('x', [(int) floor($px) - 6, (int) floor($px) + 6])
+            ->whereBetween('y', [(int) floor($py) - 6, (int) floor($py) + 6])
+            ->limit(50)
+            ->get(['id', 'name', 'x', 'y', 'precise_x', 'precise_y'])
+            ->filter(function (GameCharacter $c) use ($px, $py) {
+                $cx = (float) ($c->precise_x ?? $c->x);
+                $cy = (float) ($c->precise_y ?? $c->y);
+
+                return hypot($cx - $px, $cy - $py) <= 5.0;
+            });
+
+        if ($nearbies->isNotEmpty()) {
+            $nearbyIds = $nearbies->pluck('id');
+            $memberMap = GuildMember::whereIn('character_id', $nearbyIds)
+                ->get(['character_id', 'guild_id', 'group_id', 'rank'])
+                ->keyBy('character_id');
+        } else {
+            $memberMap = collect();
+        }
+
+        return $nearbies->map(function (GameCharacter $c) use ($knownIds, $memberMap, $myGuildId, $myGroupId) {
+            $member = $memberMap->get($c->id);
+
+            return [
+                'id'         => $c->id,
+                'name'       => $c->name,
+                'px'         => (float) ($c->precise_x ?? $c->x),
+                'py'         => (float) ($c->precise_y ?? $c->y),
+                'identified' => $knownIds->has($c->id),
+                'guild_id'   => $member?->guild_id,
+                'group_id'   => $member?->group_id,
+                'same_guild' => $myGuildId && $member?->guild_id === $myGuildId,
+                'same_group' => $myGroupId && $member?->group_id === $myGroupId,
+            ];
+        })->values()->all();
+    }
+
+    private function guildPayload(GameCharacter $character): ?array
+    {
+        $member = GuildMember::with(['guild.city', 'group'])
+            ->where('character_id', $character->id)
+            ->first();
+
+        if (! $member) {
+            // Vérifie si demande en attente
+            $pending = \App\Models\GuildJoinRequest::where('character_id', $character->id)
+                ->where('status', 'pending')
+                ->with('guild.city')
+                ->first();
+
+            return $pending ? [
+                'member'          => null,
+                'pending_request' => ['guild_id' => $pending->guild_id, 'guild_name' => $pending->guild?->name],
+            ] : null;
+        }
+
+        $guild = $member->guild;
+
+        return [
+            'member' => [
+                'guild_id'   => $guild->id,
+                'guild_name' => $guild->name,
+                'city_name'  => $guild->city?->name,
+                'rank'       => $member->rank,
+                'group_id'   => $member->group_id,
+                'group_name' => $member->group?->name,
+                'is_master'  => $guild->guild_master_character_id === $character->id,
+            ],
+            'pending_request' => null,
+        ];
+    }
+
+    private function buildingPayload(Building $building, int $userId): array
+    {
+        $ownerId = (int) ($building->owner_id ?? $building->owner_user_id);
+
+        return [
+            'id' => $building->id,
+            'owner_id' => $ownerId,
+            'owned' => $ownerId === $userId,
+            'building_type' => $building->building_type ?? $building->key,
+            'key' => $building->key,
+            'name' => $building->name,
+            'category' => $building->category,
+            'x' => $building->x,
+            'y' => $building->y,
+            'world_x' => (float) ($building->world_x ?? ($building->x + 0.5)),
+            'world_y' => (float) ($building->world_y ?? ($building->y + 0.5)),
+            'rotation' => (float) ($building->rotation ?? 0),
+            'size' => (float) ($building->size ?? 0.8),
+            'width_tiles' => (int) ($building->width_tiles ?? 1),
+            'height_tiles' => (int) ($building->height_tiles ?? 1),
+            'level' => $building->level,
+            'quality' => $building->quality ?? 1,
+            'durability' => $building->durability,
+            'storage_capacity' => $building->storage_capacity,
+            'storage_slots' => $building->storage_slots ?? 0,
+            'used_slots' => $building->inventory()->count(),
+            'sprite' => $building->bonuses['sprite'] ?? ($building->building_type ?? $building->key),
+            'city_id' => $building->city_id,
+            'mayor_user_id' => $building->city_id ? $building->city?->mayor_user_id : null,
+            'guild_id' => $building->city_id ? $building->city?->guild?->id : null,
+        ];
+    }
+}

@@ -1,0 +1,6 @@
+@extends('layouts.app')
+@section('title', 'Reservations')
+@section('content')
+<div class="d-flex justify-content-between align-items-center mb-3"><h1 class="h3">Reservations</h1><a class="btn btn-primary" href="{{ route('reservations.create') }}">Ajouter</a></div>
+<div class="card p-3"><div class="table-responsive"><table class="table"><thead><tr><th>Voyageur</th><th>Bien</th><th>Dates</th><th>Plateforme</th><th>Net</th><th></th></tr></thead><tbody>@forelse($reservations as $reservation)<tr><td>{{ $reservation->guest_name }}<div class="small text-muted">{{ $reservation->guest_count }} voyageurs</div></td><td>{{ $reservation->property->name }}</td><td>{{ $reservation->checkin_date->format('d/m/Y') }} - {{ $reservation->checkout_date->format('d/m/Y') }}</td><td>{{ $reservation->platform }}</td><td>{{ number_format($reservation->net_amount, 2, ',', ' ') }} EUR</td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ route('reservations.show', $reservation) }}">Voir</a> <a class="btn btn-sm btn-outline-secondary" href="{{ route('reservations.edit', $reservation) }}">Modifier</a></td></tr>@empty<tr><td colspan="6" class="text-muted">Aucune reservation.</td></tr>@endforelse</tbody></table></div>{{ $reservations->links() }}</div>
+@endsection

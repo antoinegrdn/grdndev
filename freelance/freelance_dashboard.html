@@ -1,0 +1,915 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Espace Freelance Dev — Tableau de bord</title>
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+  <!-- SweetAlert2 (jolis toasts) -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+/* --- Thème sombre lisible et contrasté --- */
+body { background: #0f172a; color: #e2e8f0; }
+.navbar, .offcanvas, .card { background: #111827; color: #e5e7eb; }
+.form-control, .form-select { background:#1e293b; border-color:#334155; color:#f1f5f9; }
+.form-control:focus, .form-select:focus { border-color:#3b82f6; box-shadow: 0 0 0 .2rem rgba(59,130,246,.25); }
+.table thead th { background:#1e293b; color:#93c5fd; }
+.badge-outline { border:1px solid rgba(255,255,255,.2); color:#cbd5e1; }
+.btn-soft { background:#1f2937; border:1px solid #334155; color:#e5e7eb; }
+.btn-soft:hover { background:#27324a; }
+.link-muted { color:#93c5fd; text-decoration:none; }
+.link-muted:hover { color:#bfdbfe; }
+.section-anchor { scroll-margin-top: 6rem; }
+.card { border:1px solid #22314b; }
+.rounded-2xl { border-radius: 1rem; }
+.shadow-soft { box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.divider { border-bottom:1px dashed #2a3752; margin:1rem 0; }
+.table-dark.table-striped>tbody>tr:nth-of-type(odd)>* { color:#e2e8f0; }
+label.form-label { color:#cbd5e1; }
+input::placeholder, textarea::placeholder { color:#94a3b8; opacity:0.8; }
+.modal-content { background:#111827; color:#e2e8f0; border:1px solid #334155; }
+</style>
+</head>
+<body>
+  <!-- ========================= NAVBAR ========================= -->
+  <nav class="navbar navbar-expand-lg border-bottom border-secondary-subtle sticky-top">
+    <div class="container-fluid">
+      <button class="btn btn-soft me-2" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar">
+        <i class="bi bi-layout-sidebar"></i>
+      </button>
+      <a class="navbar-brand text-white fw-bold" href="#">Freelance Dev — Dashboard</a>
+      <div class="ms-auto d-flex align-items-center gap-2">
+        <a class="btn btn-outline-light btn-sm" href="#ressources"><i class="bi bi-collection me-1"></i>Ressources</a>
+        <a class="btn btn-primary btn-sm" href="#projets"><i class="bi bi-plus-lg me-1"></i>Nouveau projet</a>
+        <button class="btn btn-soft btn-sm" id="btnExport"><i class="bi bi-download me-1"></i>Exporter</button>
+        <button class="btn btn-soft btn-sm" id="btnImport"><i class="bi bi-upload me-1"></i>Importer</button>
+        <input type="file" id="fileImport" accept="application/json" class="d-none" />
+      </div>
+    </div>
+  </nav>
+
+  <!-- ========================= SIDEBAR ========================= -->
+  <div class="offcanvas offcanvas-start text-bg-dark" tabindex="-1" id="sidebar" aria-labelledby="sidebarLabel">
+    <div class="offcanvas-header border-bottom border-secondary-subtle">
+      <h5 class="offcanvas-title" id="sidebarLabel">Navigation</h5>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body small">
+      <div class="list-group list-group-flush">
+        <a href="#dashboard" class="list-group-item list-group-item-action bg-transparent text-white">🏠 Tableau de bord</a>
+        <a href="#projets" class="list-group-item list-group-item-action bg-transparent text-white">💼 Projets</a>
+        <a href="#clients" class="list-group-item list-group-item-action bg-transparent text-white">👤 Clients</a>
+        <a href="#templates" class="list-group-item list-group-item-action bg-transparent text-white">🧱 Templates</a>
+        <a href="#process" class="list-group-item list-group-item-action bg-transparent text-white">⚙️ Process & Checklists</a>
+        <a href="#seo" class="list-group-item list-group-item-action bg-transparent text-white">📈 SEO & Performance</a>
+        <a href="#finances" class="list-group-item list-group-item-action bg-transparent text-white">💰 Finances</a>
+        <a href="#ressources" class="list-group-item list-group-item-action bg-transparent text-white">🧠 Ressources & Veille</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================= MAIN ========================= -->
+  <main class="container py-4">
+
+    <!-- ============ DASHBOARD ============ -->
+    <section id="dashboard" class="section-anchor">
+      <div class="row g-3">
+        <div class="col-12 col-xl-8">
+          <div class="card rounded-2xl shadow-soft">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h4 class="card-title mb-0">Vue rapide</h4>
+                <span class="badge badge-outline">Aujourd'hui</span>
+              </div>
+              <div class="row g-3">
+                <div class="col-6 col-md-3">
+                  <div class="p-3 rounded-2xl border text-center">
+                    <div class="small text-secondary">Projets actifs</div>
+                    <div class="fs-3 fw-bold" id="stat-projets">0</div>
+                  </div>
+                </div>
+                <div class="col-6 col-md-3">
+                  <div class="p-3 rounded-2xl border text-center">
+                    <div class="small text-secondary">Clients</div>
+                    <div class="fs-3 fw-bold" id="stat-clients">0</div>
+                  </div>
+                </div>
+                <div class="col-6 col-md-3">
+                  <div class="p-3 rounded-2xl border text-center">
+                    <div class="small text-secondary">CA (mois)</div>
+                    <div class="fs-3 fw-bold" id="stat-ca">0 €</div>
+                  </div>
+                </div>
+                <div class="col-6 col-md-3">
+                  <div class="p-3 rounded-2xl border text-center">
+                    <div class="small text-secondary">Score SEO moyen</div>
+                    <div class="fs-3 fw-bold" id="stat-seo">—</div>
+                  </div>
+                </div>
+              </div>
+              <div class="divider"></div>
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <h6 class="text-secondary">Tâches rapides</h6>
+                  <div class="list-group small">
+                    <label class="list-group-item bg-transparent text-white">
+                      <input class="form-check-input me-1 checklist" data-key="task-brief" type="checkbox"> Brief client validé
+                    </label>
+                    <label class="list-group-item bg-transparent text-white">
+                      <input class="form-check-input me-1 checklist" data-key="task-git" type="checkbox"> Repo Git créé & .env prêt
+                    </label>
+                    <label class="list-group-item bg-transparent text-white">
+                      <input class="form-check-input me-1 checklist" data-key="task-pagespeed" type="checkbox"> Test PageSpeed réalisé
+                    </label>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <h6 class="text-secondary">Liens rapides</h6>
+                  <div class="d-grid gap-2">
+                    <a class="btn btn-soft" target="_blank" href="https://pagespeed.web.dev"><i class="bi bi-speedometer2 me-2"></i>Google PageSpeed Insights</a>
+                    <a class="btn btn-soft" target="_blank" href="https://gtmetrix.com"><i class="bi bi-graph-up me-2"></i>GTmetrix</a>
+                    <a class="btn btn-soft" target="_blank" href="https://search.google.com/search-console"><i class="bi bi-google me-2"></i>Google Search Console</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-xl-4">
+          <div class="card rounded-2xl shadow-soft h-100">
+            <div class="card-body">
+              <h5 class="card-title">Routine hebdo</h5>
+              <ul class="list-group list-group-flush small">
+                <li class="list-group-item bg-transparent text-white">Lundi — Planifier la semaine</li>
+                <li class="list-group-item bg-transparent text-white">Mardi — Dév features</li>
+                <li class="list-group-item bg-transparent text-white">Mercredi — Tests & Debug</li>
+                <li class="list-group-item bg-transparent text-white">Jeudi — SEO & Performance</li>
+                <li class="list-group-item bg-transparent text-white">Vendredi — Livraison / Git push</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PROJETS ============ -->
+    <section id="projets" class="section-anchor mt-4">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <h4 class="mb-0">💼 Projets</h4>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalProjet"><i class="bi bi-plus-lg me-1"></i>Nouveau</button>
+      </div>
+      <div class="card rounded-2xl shadow-soft">
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-dark table-striped align-middle" id="tbl-projets">
+              <thead>
+                <tr>
+                  <th>Nom</th>
+                  <th>Client</th>
+                  <th>Type</th>
+                  <th>Statut</th>
+                  <th>Deadline</th>
+                  <th>GitHub</th>
+                  <th>En ligne</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CLIENTS ============ -->
+    <section id="clients" class="section-anchor mt-4">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <h4 class="mb-0">👤 Clients</h4>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalClient"><i class="bi bi-person-plus me-1"></i>Ajouter</button>
+      </div>
+      <div class="card rounded-2xl shadow-soft">
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-dark table-striped align-middle" id="tbl-clients">
+              <thead>
+                <tr>
+                  <th>Nom</th>
+                  <th>Contact</th>
+                  <th>Email</th>
+                  <th>Téléphone</th>
+                  <th>Type</th>
+                  <th>Notes</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ TEMPLATES ============ -->
+    <section id="templates" class="section-anchor mt-4">
+      <h4>🧱 Templates (snippets prêts à copier)</h4>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="card rounded-2xl shadow-soft h-100">
+            <div class="card-body">
+              <h6>.gitignore</h6>
+              <pre class="small">vendor/
+node_modules/
+.env
+uploads/
+                </pre>
+              <button class="btn btn-soft btn-sm" data-copy-target="#gi">Copier</button>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="card rounded-2xl shadow-soft h-100">
+            <div class="card-body">
+              <h6>.env.example</h6>
+              <pre class="small">DB_HOST=localhost
+DB_NAME=site
+DB_USER=root
+DB_PASS=
+
+SMTP_HOST=smtp.gmail.com
+SMTP_USER=tonmail@gmail.com
+SMTP_PASS=motdepasse
+              </pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PROCESS ============ -->
+    <section id="process" class="section-anchor mt-4">
+      <h4>⚙️ Process & Checklists</h4>
+      <div class="row g-3">
+
+        <!-- Checklist pré-projet -->
+        <div class="col-12 col-lg-6">
+          <div class="card rounded-2xl shadow-soft h-100">
+            <div class="card-body">
+              <h6>Checklist pré-projet</h6>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-cdc" id="pre-cdc"><label for="pre-cdc" class="form-check-label">Cahier des charges validé</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-devis" id="pre-devis"><label for="pre-devis" class="form-check-label">Devis signé / acompte reçu</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-charte" id="pre-charte"><label for="pre-charte" class="form-check-label">Charte graphique (logo, couleurs, polices)</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-domaine" id="pre-domaine"><label for="pre-domaine" class="form-check-label">Nom de domaine réservé</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-heberg" id="pre-heberg"><label for="pre-heberg" class="form-check-label">Hébergement configuré (FTP/DB)</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-git" id="pre-git"><label for="pre-git" class="form-check-label">Repo Git + .gitignore + .env.example</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-init" id="pre-init"><label for="pre-init" class="form-check-label">Structure initiale poussée</label></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Process de développement -->
+        <div class="col-12 col-lg-6">
+          <div class="card rounded-2xl shadow-soft h-100">
+            <div class="card-body">
+              <h6>Process de développement</h6>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="dev-maquette" id="dev-maquette"><label for="dev-maquette" class="form-check-label">Phase 1 — Maquette & validation client</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="dev-front" id="dev-front"><label for="dev-front" class="form-check-label">Phase 2 — Intégration front (HTML/CSS/JS)</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="dev-back" id="dev-back"><label for="dev-back" class="form-check-label">Phase 3 — Développement back (PHP/BDD)</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="dev-tests" id="dev-tests"><label for="dev-tests" class="form-check-label">Phase 4 — Tests fonctionnels & 404</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="dev-secu" id="dev-secu"><label for="dev-secu" class="form-check-label">Phase 5 — Sécurité (.env / dossiers sensibles)</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="dev-seo" id="dev-seo"><label for="dev-seo" class="form-check-label">Phase 6 — SEO de base (title/desc/alt/sitemap)</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="dev-livraison" id="dev-livraison"><label for="dev-livraison" class="form-check-label">Phase 7 — Livraison & recette client</label></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Checklist avant mise en ligne -->
+        <div class="col-12 col-lg-6">
+          <div class="card rounded-2xl shadow-soft h-100">
+            <div class="card-body">
+              <h6>Checklist avant mise en ligne</h6>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-ps" id="go-ps"><label class="form-check-label" for="go-ps">PageSpeed > 85 (mobile)</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-https" id="go-https"><label class="form-check-label" for="go-https">HTTPS (SSL) valide</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-meta" id="go-meta"><label class="form-check-label" for="go-meta">Meta title + description sur pages clés</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-sitemap" id="go-sitemap"><label class="form-check-label" for="go-sitemap">Sitemap XML soumis à Search Console</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="go-favicon" id="go-favicon"><label class="form-check-label" for="go-favicon">Favicon présent</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="go-liens" id="go-liens"><label class="form-check-label" for="go-liens">Liens internes vérifiés (0 lien 404)</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="pre-images" id="go-images"><label class="form-check-label" for="go-images">Images compressées (&lt; 200 Ko)</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="go-minify" id="go-minify"><label class="form-check-label" for="go-minify">Minification JS/CSS activée</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="go-backup" id="go-backup"><label class="form-check-label" for="go-backup">Backup complet avant prod</label></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Routine hebdomadaire -->
+        <div class="col-12 col-lg-6">
+          <div class="card rounded-2xl shadow-soft h-100">
+            <div class="card-body">
+              <h6>Routine hebdomadaire (freelance)</h6>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="routine-lundi" id="routine-lundi"><label class="form-check-label" for="routine-lundi">Lundi — Planifier la semaine</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="routine-mardi" id="routine-mardi"><label class="form-check-label" for="routine-mardi">Mardi — Développement / features</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="routine-mercredi" id="routine-mercredi"><label class="form-check-label" for="routine-mercredi">Mercredi — Tests & corrections</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="routine-jeudi" id="routine-jeudi"><label class="form-check-label" for="routine-jeudi">Jeudi — SEO & performances</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="routine-vendredi" id="routine-vendredi"><label class="form-check-label" for="routine-vendredi">Vendredi — Livraison / sauvegardes Git</label></div>
+              <div class="form-check"><input class="form-check-input checklist" type="checkbox" data-key="routine-dimanche" id="routine-dimanche"><label class="form-check-label" for="routine-dimanche">Dimanche — Portfolio & veille technique</label></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+</section>
+
+
+    <!-- ============ SEO ============ -->
+    <section id="seo" class="section-anchor mt-4">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <h4 class="mb-0">📈 SEO & Performance</h4>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalSEO"><i class="bi bi-plus-lg me-1"></i>Ajouter un test</button>
+      </div>
+      <div class="card rounded-2xl shadow-soft">
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-dark table-striped align-middle" id="tbl-seo">
+              <thead>
+                <tr>
+                  <th>Site (projet)</th>
+                  <th>Mobile</th>
+                  <th>Desktop</th>
+                  <th>Poids (Mo)</th>
+                  <th>Outils</th>
+                  <th>Date</th>
+                  <th>Rapport</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ FINANCES ============ -->
+    <section id="finances" class="section-anchor mt-4">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <h4 class="mb-0">💰 Finances</h4>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalFacture"><i class="bi bi-receipt me-1"></i>Ajouter</button>
+      </div>
+      <div class="card rounded-2xl shadow-soft">
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-dark table-striped align-middle" id="tbl-finances">
+              <thead>
+                <tr>
+                  <th>Projet</th>
+                  <th>Montant (€)</th>
+                  <th>Statut</th>
+                  <th>Date</th>
+                  <th>Méthode</th>
+                  <th>Facture</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="text-end mt-2">
+            <span class="text-secondary small">Chiffre d'affaires du mois :</span>
+            <div class="fs-5 fw-bold" id="ca-mois">0 €</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ RESSOURCES ============ -->
+    <section id="ressources" class="section-anchor mt-4">
+      <h4>🧠 Ressources & Veille</h4>
+      <div class="row g-3">
+        <div class="col-md-4">
+          <div class="card rounded-2xl shadow-soft h-100">
+            <div class="card-body">
+              <h6>Liens utiles</h6>
+              <ul class="list-unstyled small">
+                <li><a class="link-muted" target="_blank" href="https://getbootstrap.com">Bootstrap Docs</a></li>
+                <li><a class="link-muted" target="_blank" href="https://developer.mozilla.org">MDN Web Docs</a></li>
+                <li><a class="link-muted" target="_blank" href="https://phptherightway.com">PHP The Right Way</a></li>
+                <li><a class="link-muted" target="_blank" href="https://search.google.com/search-console">Google Search Console</a></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-8">
+          <div class="card rounded-2xl shadow-soft h-100">
+            <div class="card-body">
+              <h6>Notes rapides</h6>
+              <textarea id="notes" class="form-control" rows="6" placeholder="Écris ici tes idées, TODO, snippets à retenir..."></textarea>
+              <div class="text-end mt-2">
+                <button class="btn btn-soft btn-sm" id="saveNotes"><i class="bi bi-save me-1"></i>Enregistrer</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================= MODALS ========================= -->
+  <!-- Projet -->
+  <div class="modal fade" id="modalProjet" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <form class="modal-content" id="formProjet">
+        <div class="modal-header">
+          <h5 class="modal-title">Nouveau projet</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <!-- Tous les champs essentiels -->
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Nom du projet</label>
+              <input class="form-control" name="name" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Client (texte libre ou nom dans Clients)</label>
+              <input class="form-control" name="client" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Type</label>
+              <select class="form-select" name="type">
+                <option>Vitrine</option>
+                <option>E-commerce</option>
+                <option>SaaS</option>
+                <option>Outil interne</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Statut</label>
+              <select class="form-select" name="status">
+                <option>À faire</option>
+                <option>En cours</option>
+                <option>En pause</option>
+                <option>Terminé</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Deadline</label>
+              <input type="date" class="form-control" name="deadline" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Lien GitHub</label>
+              <input type="url" class="form-control" name="github" placeholder="https://github.com/..." />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Lien en ligne</label>
+              <input type="url" class="form-control" name="online" placeholder="https://..." />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-soft" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Client -->
+  <div class="modal fade" id="modalClient" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <form class="modal-content" id="formClient">
+        <div class="modal-header">
+          <h5 class="modal-title">Nouveau client</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Nom</label>
+              <input class="form-control" name="name" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Contact principal</label>
+              <input class="form-control" name="contact" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Email</label>
+              <input type="email" class="form-control" name="email" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Téléphone</label>
+              <input class="form-control" name="phone" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Type</label>
+              <select class="form-select" name="type">
+                <option>Artisan</option>
+                <option>TPE</option>
+                <option>Association</option>
+                <option>Particulier</option>
+              </select>
+            </div>
+            <div class="col-md-12">
+              <label class="form-label">Notes</label>
+              <textarea class="form-control" name="notes" rows="3"></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-soft" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SEO Test -->
+  <div class="modal fade" id="modalSEO" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <form class="modal-content" id="formSEO">
+        <div class="modal-header">
+          <h5 class="modal-title">Ajouter un test SEO/Perf</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Projet</label>
+              <input class="form-control" name="project" list="listProjets" placeholder="Nom du projet" />
+              <datalist id="listProjets"></datalist>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Score mobile</label>
+              <input type="number" min="0" max="100" class="form-control" name="mobile" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Score desktop</label>
+              <input type="number" min="0" max="100" class="form-control" name="desktop" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Poids (Mo)</label>
+              <input type="number" step="0.01" min="0" class="form-control" name="weight" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Outils utilisés</label>
+              <input class="form-control" name="tools" placeholder="PageSpeed, GTmetrix..." />
+            </div>
+            <div class="col-md-12">
+              <label class="form-label">Lien rapport (PDF/URL)</label>
+              <input type="url" class="form-control" name="report" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-soft" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Facture -->
+  <div class="modal fade" id="modalFacture" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <form class="modal-content" id="formFacture">
+        <div class="modal-header">
+          <h5 class="modal-title">Ajouter un paiement</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Projet</label>
+              <input class="form-control" name="project" list="listProjets2" placeholder="Nom du projet" />
+              <datalist id="listProjets2"></datalist>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Montant (€)</label>
+              <input type="number" min="0" step="1" class="form-control" name="amount" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Statut</label>
+              <select class="form-select" name="status">
+                <option>Payé</option>
+                <option>En attente</option>
+                <option>Impayé</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Date</label>
+              <input type="date" class="form-control" name="date" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Méthode</label>
+              <select class="form-select" name="method">
+                <option>Virement</option>
+                <option>CB/Stripe</option>
+                <option>Lydia</option>
+                <option>Espèces</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Lien facture</label>
+              <input type="url" class="form-control" name="invoice" placeholder="https://..." />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-soft" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================= SCRIPTS ========================= -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    /*
+      === Stockage local basique (localStorage) ===
+      - Pas de backend ici : parfait pour un tableau de bord perso offline.
+      - Chaque entité a sa clé : projects, clients, seo, finances, notes, checklist-*.
+    */
+    const store = {
+      get: (key, fallback=[]) => {
+        try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch(e){ return fallback; }
+      },
+      set: (key, val) => localStorage.setItem(key, JSON.stringify(val))
+    };
+
+    // ========= Projets =========
+    function renderProjects(){
+      const tbody = document.querySelector('#tbl-projets tbody');
+      const data = store.get('projects');
+      tbody.innerHTML = '';
+      data.forEach((p, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${p.name||''}</td>
+          <td>${p.client||''}</td>
+          <td><span class="badge text-bg-secondary">${p.type||''}</span></td>
+          <td>
+            <span class="badge ${p.status==='Terminé'?'text-bg-success':p.status==='En cours'?'text-bg-primary':'text-bg-secondary'}">${p.status||''}</span>
+          </td>
+          <td>${p.deadline||''}</td>
+          <td>${p.github?`<a class="link-muted" target="_blank" href="${p.github}">GitHub</a>`:''}</td>
+          <td>${p.online?`<a class="link-muted" target="_blank" href="${p.online}">Site</a>`:''}</td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-light" onclick="delProject(${i})"><i class="bi bi-trash"></i></button>
+          </td>`;
+        tbody.appendChild(tr);
+      });
+      // Remplir les datalists pour formulaires SEO/Factures
+      fillProjectDatalists();
+      // Statistiques
+      document.getElementById('stat-projets').textContent = data.filter(p=>p.status!=="Terminé").length;
+    }
+    function delProject(i){
+      const data = store.get('projects');
+      data.splice(i,1); store.set('projects', data); renderProjects(); toast('Projet supprimé'); updateStats();
+    }
+
+    // ========= Clients =========
+    function renderClients(){
+      const tbody = document.querySelector('#tbl-clients tbody');
+      const data = store.get('clients');
+      tbody.innerHTML = '';
+      data.forEach((c, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${c.name||''}</td>
+          <td>${c.contact||''}</td>
+          <td>${c.email?`<a class="link-muted" href="mailto:${c.email}">${c.email}</a>`:''}</td>
+          <td>${c.phone||''}</td>
+          <td><span class="badge text-bg-secondary">${c.type||''}</span></td>
+          <td class="small">${c.notes||''}</td>
+          <td class="text-end"><button class="btn btn-sm btn-outline-light" onclick="delClient(${i})"><i class="bi bi-trash"></i></button></td>`;
+        tbody.appendChild(tr);
+      });
+      document.getElementById('stat-clients').textContent = data.length;
+    }
+    function delClient(i){ const d=store.get('clients'); d.splice(i,1); store.set('clients', d); renderClients(); toast('Client supprimé'); }
+
+    // ========= SEO =========
+    function renderSEO(){
+      const tbody = document.querySelector('#tbl-seo tbody');
+      const data = store.get('seo');
+      tbody.innerHTML = '';
+      data.forEach((s, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${s.project||''}</td>
+          <td>${nOrDash(s.mobile)}</td>
+          <td>${nOrDash(s.desktop)}</td>
+          <td>${nOrDash(s.weight)}</td>
+          <td>${s.tools||''}</td>
+          <td>${s.date||''}</td>
+          <td>${s.report?`<a class="link-muted" target="_blank" href="${s.report}">Voir</a>`:''}</td>
+          <td class="text-end"><button class="btn btn-sm btn-outline-light" onclick="delSEO(${i})"><i class="bi bi-trash"></i></button></td>`;
+        tbody.appendChild(tr);
+      });
+      // Score SEO moyen (dashboard)
+      const nums = data.map(x=>Number(x.mobile||0)).filter(x=>!isNaN(x));
+      const avg = nums.length? Math.round(nums.reduce((a,b)=>a+b,0)/nums.length) : null;
+      document.getElementById('stat-seo').textContent = (avg??'—');
+    }
+    function delSEO(i){ const d=store.get('seo'); d.splice(i,1); store.set('seo', d); renderSEO(); toast('Entrée SEO supprimée'); updateStats(); }
+
+    // ========= Finances =========
+    function renderFinances(){
+      const tbody = document.querySelector('#tbl-finances tbody');
+      const data = store.get('finances');
+      tbody.innerHTML = '';
+      data.forEach((f, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${f.project||''}</td>
+          <td>${Number(f.amount||0).toFixed(0)}</td>
+          <td><span class="badge ${f.status==='Payé'?'text-bg-success':(f.status==='En attente'?'text-bg-warning':'text-bg-danger')}">${f.status||''}</span></td>
+          <td>${f.date||''}</td>
+          <td>${f.method||''}</td>
+          <td>${f.invoice?`<a class="link-muted" target="_blank" href="${f.invoice}">Facture</a>`:''}</td>
+          <td class="text-end"><button class="btn btn-sm btn-outline-light" onclick="delFacture(${i})"><i class="bi bi-trash"></i></button></td>`;
+        tbody.appendChild(tr);
+      });
+      updateCA();
+    }
+    function delFacture(i){ const d=store.get('finances'); d.splice(i,1); store.set('finances', d); renderFinances(); toast('Paiement supprimé'); updateStats(); }
+
+    // ========= Helpers =========
+    function nOrDash(v){ return (v!==undefined && v!==null && v!=='' ? v : '—'); }
+    function fillProjectDatalists(){
+      const names = store.get('projects').map(p=>p.name).filter(Boolean);
+      const dl1 = document.getElementById('listProjets');
+      const dl2 = document.getElementById('listProjets2');
+      dl1.innerHTML = dl2.innerHTML = names.map(n=>`<option value="${n}">`).join('');
+    }
+    function updateCA(){
+      const now = new Date();
+      const ym = now.toISOString().slice(0,7); // YYYY-MM
+      const data = store.get('finances');
+      const monthSum = data
+        .filter(f=> (f.status==='Payé') && (f.date||'').startsWith(ym))
+        .reduce((sum,f)=> sum + Number(f.amount||0), 0);
+      document.getElementById('ca-mois').textContent = monthSum.toFixed(0)+ ' €';
+      document.getElementById('stat-ca').textContent = document.getElementById('ca-mois').textContent;
+    }
+    function updateStats(){ renderProjects(); renderClients(); renderSEO(); renderFinances(); }
+
+    function toast(title='Enregistré', icon='success'){ Swal.fire({ toast:true, position:'bottom-end', icon, title, showConfirmButton:false, timer:1500, timerProgressBar:true }); }
+
+    // ========= Notes =========
+    document.getElementById('saveNotes').addEventListener('click', ()=>{ localStorage.setItem('notes', document.getElementById('notes').value); toast('Notes sauvegardées'); });
+
+    // ========= Checklists (persistance par clé) =========
+    document.querySelectorAll('.checklist').forEach(cb=>{
+      // init state from localStorage
+      cb.checked = localStorage.getItem('chk-'+cb.dataset.key) === '1';
+      cb.addEventListener('change', ()=>{
+        localStorage.setItem('chk-'+cb.dataset.key, cb.checked?'1':'0');
+      });
+    });
+
+    // ========= Form handlers =========
+    document.getElementById('formProjet').addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const p = Object.fromEntries(fd.entries());
+      const data = store.get('projects'); data.push(p); store.set('projects', data);
+      e.target.reset();
+      document.querySelector('#modalProjet .btn-close').click();
+      toast('Projet ajouté');
+      updateStats();
+    });
+
+    document.getElementById('formClient').addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const c = Object.fromEntries(fd.entries());
+      const data = store.get('clients'); data.push(c); store.set('clients', data);
+      e.target.reset();
+      document.querySelector('#modalClient .btn-close').click();
+      toast('Client ajouté');
+      updateStats();
+    });
+
+    document.getElementById('formSEO').addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const s = Object.fromEntries(fd.entries());
+      s.date = new Date().toISOString().slice(0,10);
+      const data = store.get('seo'); data.push(s); store.set('seo', data);
+      e.target.reset();
+      document.querySelector('#modalSEO .btn-close').click();
+      toast('Entrée SEO ajoutée');
+      updateStats();
+    });
+
+    document.getElementById('formFacture').addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const f = Object.fromEntries(fd.entries());
+      const data = store.get('finances'); data.push(f); store.set('finances', data);
+      e.target.reset();
+      document.querySelector('#modalFacture .btn-close').click();
+      toast('Paiement enregistré');
+      updateStats();
+    });
+
+    // ========= Export / Import JSON =========
+    function exportDashboard(){
+      const data = {
+        projects: store.get('projects'),
+        clients: store.get('clients'),
+        seo: store.get('seo'),
+        finances: store.get('finances'),
+        notes: localStorage.getItem('notes') || '',
+        checkboxes: Object.fromEntries(
+          Object.keys(localStorage)
+            .filter(k => k.startsWith('chk-'))
+            .map(k => [k, localStorage.getItem(k)])
+        )
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `freelance-dashboard-backup-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('Export JSON créé');
+    }
+
+    function importDashboardObject(obj){
+      if(!obj || typeof obj !== 'object'){ toast('Fichier invalide', 'error'); return; }
+      ['projects','clients','seo','finances'].forEach(k=>{ if(Array.isArray(obj[k])) store.set(k, obj[k]); });
+      if('notes' in obj) localStorage.setItem('notes', obj.notes || '');
+      if(obj.checkboxes && typeof obj.checkboxes === 'object'){
+        for(const [k,v] of Object.entries(obj.checkboxes)) localStorage.setItem(k, String(v));
+      }
+      // éviter le reseed auto
+      localStorage.setItem('seeded','1');
+      document.getElementById('notes').value = localStorage.getItem('notes')||'';
+      updateStats();
+      toast('Import terminé');
+    }
+
+    document.addEventListener('click', (e)=>{
+      if(e.target && e.target.id === 'btnExport'){
+        exportDashboard();
+      }
+      if(e.target && e.target.id === 'btnImport'){
+        document.getElementById('fileImport').click();
+      }
+    });
+
+    document.getElementById('fileImport').addEventListener('change', async (e)=>{
+      const file = e.target.files?.[0];
+      if(!file) return;
+      const text = await file.text();
+      try{
+        const json = JSON.parse(text);
+        Swal.fire({
+          title: 'Importer ces données ? ',
+          text: 'Cette action va remplacer vos listes actuelles (projets, clients, SEO, finances, notes).',
+          icon: 'warning',
+          showCancelButton: true,
+          confirmButtonText: 'Oui, importer',
+          cancelButtonText: 'Annuler'
+        }).then(res=>{ if(res.isConfirmed) importDashboardObject(json); });
+      }catch(err){
+        console.error(err);
+        toast('JSON invalide', 'error');
+      }finally{
+        e.target.value = '';
+      }
+    });
+
+    // ========= Initialisation =========
+    (function init(){
+      // Notes
+      document.getElementById('notes').value = localStorage.getItem('notes')||'';
+      // Seed de démo si vide (pour montrer la structure)
+      if(!localStorage.getItem('seeded')){
+        store.set('projects', [
+          {name:'Site vitrine Menuisier', client:'Dupont Rénov\' ', type:'Vitrine', status:'En cours', deadline:'2025-11-01', github:'', online:''},
+          {name:'SaaS Réservations', client:'Salon Élégance', type:'SaaS', status:'À faire', deadline:'2025-12-10', github:'', online:''}
+        ]);
+        store.set('clients', [
+          {name:'Dupont Rénov\' ', contact:'Jean Dupont', email:'contact@dupont-renov.fr', phone:'06 12 34 56 78', type:'Artisan', notes:'Site vitrine + formulaire de contact.'}
+        ]);
+        store.set('seo', [
+          {project:'Site vitrine Menuisier', mobile:92, desktop:98, weight:1.2, tools:'PageSpeed, GTmetrix', date:new Date().toISOString().slice(0,10), report:''}
+        ]);
+        store.set('finances', [
+          {project:'Site vitrine Menuisier', amount:800, status:'En attente', date:new Date().toISOString().slice(0,10), method:'Virement', invoice:''}
+        ]);
+        localStorage.setItem('seeded','1');
+      }
+      updateStats();
+    })();
+  </script>
+</body>
+</html>

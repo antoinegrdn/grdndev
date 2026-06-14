@@ -1,0 +1,274 @@
+/* ===========================
+   PLOMBIER GRDN — PREMIUM UI
+   Compatible Bootstrap 5.3
+   =========================== */
+
+/* 1) Design tokens */
+:root{
+  /* Brand */
+  --brand: #0B5ED7;
+  --brand-700:#0847A6;
+  --brand-800:#06387F;
+  --brand-soft:#EAF2FF;
+
+  /* Neutrals */
+  --bg: #F6F8FC;
+  --surface: #FFFFFF;
+  --text: #0F172A;
+  --muted: #64748B;
+
+  /* Effects */
+  --radius: 18px;
+  --radius-lg: 22px;
+  --border: rgba(15, 23, 42, .10);
+  --border-brand: rgba(11, 94, 215, .18);
+
+  --shadow-sm: 0 6px 18px rgba(2, 6, 23, .06);
+  --shadow-md: 0 12px 30px rgba(2, 6, 23, .10);
+  --shadow-brand: 0 18px 45px rgba(11, 94, 215, .12);
+
+  --focus: 0 0 0 .25rem rgba(11, 94, 215, .20);
+}
+
+html, body { height: 100%; }
+
+body{
+  background:
+    radial-gradient(1200px 500px at 15% 10%, rgba(11,94,215,.08), transparent 60%),
+    radial-gradient(900px 400px at 80% 20%, rgba(11,94,215,.06), transparent 55%),
+    var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Typography */
+.section-title{
+  letter-spacing: -0.03em;
+}
+.text-muted{ color: var(--muted) !important; }
+.text-primary{ color: var(--brand) !important; }
+
+/* Links */
+a{ text-decoration: none; }
+a:hover{ text-decoration: none; }
+
+/* ---------------------------
+   NAVBAR
+--------------------------- */
+.navbar{
+  background: rgba(255,255,255,.90) !important;
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(15,23,42,.10) !important;
+}
+
+.navbar-brand{
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.navbar .nav-link{
+  color: rgba(15,23,42,.80);
+  font-weight: 600;
+  border-radius: 12px;
+  padding: .5rem .7rem;
+  transition: background .15s ease, color .15s ease;
+}
+
+.navbar .nav-link:hover{
+  background: rgba(11,94,215,.06);
+  color: rgba(15,23,42,.95);
+}
+
+.navbar-toggler{
+  border-radius: 12px;
+}
+
+/* ---------------------------
+   HERO
+--------------------------- */
+.hero{
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, var(--brand-soft), #ffffff);
+  border-bottom: 1px solid rgba(11,94,215,.12);
+}
+
+.hero:before{
+  content:"";
+  position:absolute;
+  inset:-2px;
+  background:
+    radial-gradient(600px 220px at 20% 15%, rgba(255,255,255,.70), transparent 70%);
+  pointer-events:none;
+}
+
+/* ---------------------------
+   BADGES
+--------------------------- */
+.badge-soft{
+  background: rgba(11,94,215,.10);
+  color: var(--brand-800);
+  border: 1px solid rgba(11,94,215,.18);
+  font-weight: 600;
+}
+
+/* ---------------------------
+   CARDS
+--------------------------- */
+.card-soft{
+  background: var(--surface);
+  border: 1px solid var(--border-brand);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+
+.card-soft:hover{
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: rgba(11,94,215,.28);
+}
+
+a.card-soft{
+  color: inherit;
+  display: block;
+}
+
+/* ---------------------------
+   BUTTONS
+--------------------------- */
+.btn{
+  border-radius: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.btn-lg{ border-radius: 18px; padding: .85rem 1.25rem; }
+
+.btn-primary{
+  background: linear-gradient(180deg, var(--brand), var(--brand-700));
+  border-color: transparent;
+  box-shadow: 0 10px 24px rgba(11,94,215,.20);
+}
+
+.btn-primary:hover{
+  background: linear-gradient(180deg, var(--brand-700), var(--brand-800));
+  box-shadow: 0 14px 30px rgba(11,94,215,.26);
+}
+
+.btn-primary:focus{
+  box-shadow: var(--focus) !important;
+}
+
+.btn-outline-primary{
+  border-color: rgba(11,94,215,.40);
+  color: var(--brand-700);
+  background: rgba(255,255,255,.70);
+}
+
+.btn-outline-primary:hover{
+  border-color: rgba(11,94,215,.55);
+  background: rgba(11,94,215,.06);
+  color: var(--brand-800);
+}
+
+.btn-outline-dark{
+  border-color: rgba(15,23,42,.25);
+  background: rgba(255,255,255,.70);
+}
+
+.btn-outline-dark:hover{
+  background: rgba(15,23,42,.05);
+  border-color: rgba(15,23,42,.35);
+}
+
+.btn-outline-danger{
+  border-color: rgba(220,53,69,.40);
+  background: rgba(255,255,255,.70);
+}
+
+/* ---------------------------
+   FORMS
+--------------------------- */
+.form-control, .form-select{
+  border-radius: 14px;
+  border-color: rgba(15,23,42,.14);
+  background: rgba(255,255,255,.92);
+  transition: box-shadow .15s ease, border-color .15s ease;
+}
+
+.form-control:focus, .form-select:focus{
+  border-color: rgba(11,94,215,.55);
+  box-shadow: var(--focus);
+}
+
+/* ---------------------------
+   TABLES (ADMIN)
+--------------------------- */
+.table{
+  margin-bottom: 0;
+}
+
+.table thead th{
+  font-size: .85rem;
+  color: rgba(15,23,42,.75);
+  border-bottom: 1px solid rgba(15,23,42,.10);
+}
+
+.table tbody td{
+  border-top: 1px solid rgba(15,23,42,.08);
+}
+
+.table-responsive{
+  border-radius: 16px;
+}
+
+/* ---------------------------
+   ALERTS
+--------------------------- */
+.alert{
+  border-radius: 16px;
+  border: 1px solid rgba(15,23,42,.10);
+}
+
+/* ---------------------------
+   SEPARATORS
+--------------------------- */
+.hr-soft{
+  border-color: rgba(11,94,215,.15);
+}
+
+/* ---------------------------
+   PRINT
+--------------------------- */
+.print-wrap{
+  background:#fff;
+  border: 1px solid rgba(0,0,0,.08);
+  border-radius: 16px;
+  padding: 24px;
+}
+
+@media print{
+  .no-print{ display:none !important; }
+  body{ background:#fff; }
+  .print-wrap{ border:0; border-radius:0; padding:0; }
+}
+
+/* ---------------------------
+   RESPONSIVE
+--------------------------- */
+@media (max-width: 991px){
+  .hero{
+    padding-top: 1.5rem;
+    padding-bottom: 1.5rem;
+  }
+}
+
+/* Ne pas casser Bootstrap container */
+@media (min-width: 1400px){
+  .container{
+    max-width: 1140px;
+  }
+}

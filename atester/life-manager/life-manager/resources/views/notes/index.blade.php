@@ -83,7 +83,7 @@
                             <label class="d-flex align-items-center justify-content-center rounded cursor-pointer"
                                    style="width:32px;height:32px;background:{{ $c }};border:2px solid {{ $note->color === $c ? '#4f46e5' : 'transparent' }};cursor:pointer">
                                 <input type="radio" name="color" value="{{ $c }}" class="d-none" {{ $note->color === $c ? 'checked' : '' }}>
-                                @if($note->color === $c) <i class="bi bi-check2 text-indigo-600" style="color:#4f46e5"></i> @endif
+                                @if($note->color === $c) <i class="bi bi-check2" style="color:#4f46e5"></i> @endif
                             </label>
                             @endforeach
                         </div>

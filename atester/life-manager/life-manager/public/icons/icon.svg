@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Fond dégradé -->
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#4f46e5"/>
+      <stop offset="100%" style="stop-color:#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <!-- Fond arrondi -->
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <!-- Maison stylisée -->
+  <g fill="white" opacity="0.95">
+    <!-- Toit -->
+    <polygon points="256,100 420,230 380,230 380,410 132,410 132,230 92,230" opacity="0.15"/>
+    <polygon points="256,110 410,235 375,235 375,405 137,405 137,235 102,235"/>
+    <!-- Corps maison plus petit -->
+    <rect x="175" y="240" width="162" height="165" rx="4" fill="#1e1b4b" opacity="0.3"/>
+    <!-- Porte -->
+    <rect x="225" y="310" width="62" height="95" rx="6" fill="white" opacity="0.9"/>
+    <!-- Fenêtre gauche -->
+    <rect x="155" y="260" width="55" height="50" rx="6" fill="white" opacity="0.7"/>
+    <!-- Fenêtre droite -->
+    <rect x="302" y="260" width="55" height="50" rx="6" fill="white" opacity="0.7"/>
+    <!-- Cœur sur la porte -->
+    <path d="M256,345 C256,345 238,330 238,320 C238,314 242,309 250,309 C253,309 256,312 256,312 C256,312 259,309 262,309 C270,309 274,314 274,320 C274,330 256,345 256,345Z" fill="#4f46e5"/>
+  </g>
+</svg>

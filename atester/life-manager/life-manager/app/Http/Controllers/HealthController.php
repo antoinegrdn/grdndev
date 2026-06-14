@@ -5,12 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\HealthDoctor;
 use App\Models\HealthRecord;
 use App\Models\HealthVaccination;
-use Illuminate\Http\Request;
+use App\Http\Requests\Health\StoreDoctorRequest;
+use App\Http\Requests\Health\StoreHealthRecordRequest;
+use App\Http\Requests\Health\StoreVaccinationRequest;
 
 class HealthController extends Controller
 {
-    private function household() { return auth()->user()->currentHousehold(); }
-
     public function index()
     {
         $household = $this->household();
@@ -21,19 +21,9 @@ class HealthController extends Controller
         return view('health.index', compact('records', 'doctors', 'members', 'household'));
     }
 
-    public function storeRecord(Request $request)
+    public function storeRecord(StoreHealthRecordRequest $request)
     {
-        $data = $request->validate([
-            'user_id'              => 'required|exists:users,id',
-            'blood_type'           => 'nullable|string|max:10',
-            'allergies'            => 'nullable|string',
-            'chronic_conditions'   => 'nullable|string',
-            'current_medications'  => 'nullable|string',
-            'birth_date'           => 'nullable|date',
-            'social_security'      => 'nullable|string|max:20',
-            'mutual_insurance'     => 'nullable|string|max:100',
-            'notes'                => 'nullable|string',
-        ]);
+        $data = $request->validated();
 
         $data['household_id'] = $this->household()->id;
 
@@ -45,17 +35,11 @@ class HealthController extends Controller
         return back()->with('success', 'Fiche santé mise à jour.');
     }
 
-    public function storeVaccination(Request $request, HealthRecord $record)
+    public function storeVaccination(StoreVaccinationRequest $request, HealthRecord $record)
     {
-        abort_if($record->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $record);
 
-        $data = $request->validate([
-            'name'      => 'required|string|max:255',
-            'date'      => 'required|date',
-            'next_date' => 'nullable|date',
-            'lot'       => 'nullable|string|max:50',
-            'notes'     => 'nullable|string',
-        ]);
+        $data = $request->validated();
         $data['health_record_id'] = $record->id;
 
         HealthVaccination::create($data);
@@ -65,22 +49,14 @@ class HealthController extends Controller
 
     public function destroyVaccination(HealthVaccination $vaccination)
     {
-        abort_if($vaccination->record->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $vaccination);
         $vaccination->delete();
         return back();
     }
 
-    public function storeDoctor(Request $request)
+    public function storeDoctor(StoreDoctorRequest $request)
     {
-        $data = $request->validate([
-            'name'             => 'required|string|max:255',
-            'specialty'        => 'required|string|max:100',
-            'phone'            => 'nullable|string|max:20',
-            'address'          => 'nullable|string|max:255',
-            'city'             => 'nullable|string|max:100',
-            'is_family_doctor' => 'boolean',
-            'notes'            => 'nullable|string',
-        ]);
+        $data = $request->validated();
         $data['household_id']    = $this->household()->id;
         $data['is_family_doctor'] = $request->boolean('is_family_doctor');
 
@@ -91,7 +67,7 @@ class HealthController extends Controller
 
     public function destroyDoctor(HealthDoctor $doctor)
     {
-        abort_if($doctor->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $doctor);
         $doctor->delete();
         return back();
     }

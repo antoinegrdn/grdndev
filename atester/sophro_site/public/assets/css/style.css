@@ -1,0 +1,285 @@
+/* =========================================================
+   SOPHRO — ZEN LUXE (Pastel Green & Pink)
+   Premium, airy, elegant. High trust + strong CTA.
+   ========================================================= */
+
+:root{
+  --green-pastel:#A8D5BA;
+  --green-soft:#DFF3EA;
+  --green-dark:#6FBF9F;
+
+  --pink-pastel:#F6C1D1;
+  --pink-soft:#FDE8EF;
+  --pink-dark:#E79AB0;
+
+  /* Luxury neutrals */
+  --bg:#FBFCFB;
+  --surface:#FFFFFF;
+  --surface-2:#F7FAF8;
+
+  --text:#1F2A25;
+  --muted:#5F6F67;
+
+  --border:rgba(31,42,37,.10);
+  --border-2:rgba(31,42,37,.06);
+
+  --shadow:0 14px 40px rgba(15,23,42,.08);
+  --shadow-hover:0 22px 60px rgba(15,23,42,.12);
+
+  --radius:18px;
+  --radius-lg:24px;
+
+  --ring:0 0 0 .22rem rgba(111,191,159,.22);
+}
+
+/* =========================================================
+   LAYOUT — Sticky footer
+   ========================================================= */
+
+html, body{ height:100%; }
+
+body{
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+
+  background:var(--bg);
+  color:var(--text);
+
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  overflow-x:hidden;
+}
+
+main{ flex:1; }
+
+/* =========================================================
+   BACKGROUND — ultra subtle luxury glow
+   (no white stains, no big gradients)
+   ========================================================= */
+
+body::before{
+  content:"";
+  position:fixed;
+  inset:-20%;
+  z-index:-1;
+  pointer-events:none;
+
+  background:
+    radial-gradient(900px 540px at 18% 18%, rgba(168,213,186,.12), transparent 70%),
+    radial-gradient(900px 540px at 82% 22%, rgba(246,193,209,.10), transparent 72%),
+    radial-gradient(900px 640px at 50% 90%, rgba(223,243,234,.10), transparent 74%);
+  filter: blur(12px);
+  opacity:.95;
+}
+
+/* =========================================================
+   TYPO — luxury scale
+   ========================================================= */
+
+h1,h2,h3,h4,h5{
+  color:var(--text);
+  letter-spacing:-0.02em;
+}
+
+p{ line-height:1.7; }
+
+.text-muted{ color:var(--muted) !important; }
+
+/* Title underline (luxury ink line) */
+.section-title{
+  display:inline-block;
+  position:relative;
+}
+.section-title::after{
+  content:"";
+  display:block;
+  height:4px;
+  width:74%;
+  margin-top:.6rem;
+  border-radius:999px;
+  background: linear-gradient(90deg, rgba(111,191,159,.55), rgba(231,154,176,.45));
+  opacity:.9;
+}
+
+/* =========================================================
+   NAVBAR — clean + premium
+   ========================================================= */
+
+.navbar{
+  background:rgba(255,255,255,.92) !important;
+  border-bottom:1px solid var(--border-2) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.navbar-brand{
+  color:var(--text) !important;
+  font-weight:800;
+  letter-spacing:-0.02em;
+}
+
+.nav-link{
+  color:var(--text) !important;
+  font-weight:650;
+  opacity:.92;
+  transition:opacity .2s ease, transform .2s ease, color .2s ease;
+}
+
+.nav-link:hover{
+  opacity:1;
+  color:var(--green-dark) !important;
+  transform:translateY(-1px);
+}
+
+/* =========================================================
+   HERO — luxury panel + trust vibe
+   ========================================================= */
+
+.hero{
+  position:relative;
+  border-bottom:1px solid var(--border-2);
+  overflow:hidden;
+}
+
+.hero::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:
+    radial-gradient(720px 420px at 18% 42%, rgba(168,213,186,.10), transparent 70%),
+    radial-gradient(720px 420px at 80% 26%, rgba(246,193,209,.08), transparent 72%);
+  opacity:.95;
+}
+
+/* =========================================================
+   BUTTONS — premium CTA
+   ========================================================= */
+
+.btn{
+  border-radius:14px;
+  font-weight:750;
+  letter-spacing:.01em;
+  padding:.75rem 1.05rem;
+  transition: transform .18s ease, box-shadow .18s ease, background .18s ease, border-color .18s ease;
+}
+
+.btn:focus{ box-shadow:var(--ring) !important; }
+
+/* Main CTA = confident green */
+.btn-primary{
+  background:var(--green-dark);
+  border-color:var(--green-dark);
+  color:#0f241d;
+  box-shadow: 0 16px 38px rgba(111,191,159,.18);
+}
+
+.btn-primary:hover{
+  background:#60b595;
+  border-color:#60b595;
+  transform: translateY(-2px);
+  box-shadow: 0 22px 52px rgba(111,191,159,.22);
+}
+
+/* Secondary CTA = elegant outline */
+.btn-outline-secondary{
+  border-color: rgba(31,42,37,.22);
+  color: var(--text);
+  background: rgba(255,255,255,.70);
+}
+
+.btn-outline-secondary:hover{
+  border-color: rgba(111,191,159,.55);
+  background: rgba(223,243,234,.45);
+  transform: translateY(-2px);
+}
+
+/* Soft pink CTA (optional) */
+.btn-success{
+  background: var(--pink-dark);
+  border-color: var(--pink-dark);
+  color: #351a22;
+  box-shadow: 0 16px 38px rgba(231,154,176,.14);
+}
+.btn-success:hover{
+  background:#de8ea6;
+  border-color:#de8ea6;
+  transform: translateY(-2px);
+  box-shadow: 0 22px 52px rgba(231,154,176,.18);
+}
+
+/* =========================================================
+   CARDS — luxury with top accent
+   ========================================================= */
+
+.card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius-lg);
+  box-shadow:var(--shadow);
+  overflow:hidden;
+  transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+}
+
+.card::before{
+  content:"";
+  display:block;
+  height:4px;
+  width:100%;
+  background: linear-gradient(90deg, rgba(111,191,159,.55), rgba(231,154,176,.40));
+  opacity:.85;
+}
+
+.card:hover{
+  transform: translateY(-6px);
+  box-shadow: var(--shadow-hover);
+  border-color: rgba(31,42,37,.14);
+}
+
+/* =========================================================
+   FORMS — clean, confidence
+   ========================================================= */
+
+.form-control{
+  border-radius:14px;
+  border:1px solid rgba(31,42,37,.16);
+  background:#fff;
+  padding:.85rem 1rem;
+}
+
+.form-control:focus{
+  border-color: rgba(111,191,159,.75);
+  box-shadow: var(--ring);
+}
+
+/* =========================================================
+   FOOTER — clean sticky
+   ========================================================= */
+
+footer{
+  background: rgba(255,255,255,.92);
+  border-top: 1px solid var(--border-2);
+}
+
+footer a{
+  color: var(--text);
+  opacity:.85;
+  transition: opacity .18s ease, color .18s ease;
+}
+footer a:hover{
+  opacity:1;
+  color: var(--green-dark);
+}
+
+/* =========================================================
+   Small UX polish
+   ========================================================= */
+
+a{ text-decoration:none; }
+a:hover{ opacity:.95; }
+
+::selection{ background: rgba(168,213,186,.30); color: #0f241d; }
+
+@media (prefers-reduced-motion: reduce){
+  *{ transition:none !important; animation:none !important; }
+}

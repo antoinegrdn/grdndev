@@ -17,140 +17,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
 
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <style>
-        :root {
-            --sidebar-width: 260px;
-            --primary: #4f46e5;
-            --primary-light: #eef2ff;
-        }
-        body { background: #f8f9fa; font-family: 'Segoe UI', system-ui, sans-serif; }
-
-        /* Sidebar */
-        #sidebar {
-            width: var(--sidebar-width);
-            height: 100vh;
-            background: #1e1b4b;
-            position: fixed;
-            top: 0; left: 0;
-            z-index: 1000;
-            transition: transform .3s ease;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-        }
-        #sidebar .sidebar-nav {
-            flex: 1;
-            overflow-y: auto;
-            overflow-x: hidden;
-            padding-bottom: 1rem;
-            scrollbar-width: thin;
-            scrollbar-color: rgba(255,255,255,.15) transparent;
-        }
-        #sidebar .sidebar-nav::-webkit-scrollbar { width: 4px; }
-        #sidebar .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 4px; }
-        #sidebar .sidebar-footer {
-            flex-shrink: 0;
-            border-top: 1px solid rgba(255,255,255,.1);
-            padding: .75rem 1rem;
-        }
-        #sidebar .brand {
-            padding: 1.5rem 1.25rem;
-            border-bottom: 1px solid rgba(255,255,255,.1);
-        }
-        #sidebar .brand h5 { color: #fff; font-weight: 700; margin: 0; letter-spacing: .5px; }
-        #sidebar .brand small { color: #a5b4fc; font-size: .75rem; }
-        #sidebar .nav-link {
-            color: #c7d2fe;
-            padding: .65rem 1.25rem;
-            border-radius: 8px;
-            margin: 2px 10px;
-            font-size: .9rem;
-            display: flex;
-            align-items: center;
-            gap: .6rem;
-            transition: all .2s;
-        }
-        #sidebar .nav-link:hover, #sidebar .nav-link.active {
-            background: rgba(255,255,255,.1);
-            color: #fff;
-        }
-        #sidebar .nav-link i { font-size: 1.1rem; width: 20px; text-align: center; }
-        #sidebar .section-label {
-            color: #818cf8;
-            font-size: .7rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            padding: .75rem 1.5rem .25rem;
-        }
-
-        /* Main */
-        #main-content {
-            margin-left: var(--sidebar-width);
-            min-height: 100vh;
-        }
-        .topbar {
-            background: #fff;
-            border-bottom: 1px solid #e5e7eb;
-            padding: .75rem 1.5rem;
-            position: sticky;
-            top: 0;
-            z-index: 999;
-        }
-
-        /* Cards */
-        .card { border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
-        .card-header { background: #fff; border-bottom: 1px solid #f3f4f6; border-radius: 12px 12px 0 0 !important; }
-
-        /* Badges catégories */
-        .badge-administratif { background: #dbeafe; color: #1d4ed8; }
-        .badge-sante         { background: #dcfce7; color: #15803d; }
-        .badge-logement      { background: #fef9c3; color: #854d0e; }
-        .badge-travail       { background: #fce7f3; color: #9d174d; }
-        .badge-enfants       { background: #ede9fe; color: #5b21b6; }
-        .badge-autre         { background: #f3f4f6; color: #374151; }
-
-        /* Stat cards */
-        .stat-card {
-            border-radius: 16px;
-            padding: 1.25rem;
-            border: none;
-        }
-        .stat-icon {
-            width: 48px; height: 48px;
-            border-radius: 12px;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 1.4rem;
-        }
-
-        /* Priority */
-        .priority-high   { border-left: 3px solid #ef4444; }
-        .priority-medium { border-left: 3px solid #f59e0b; }
-        .priority-low    { border-left: 3px solid #10b981; }
-
-        /* Mobile */
-        @media (max-width: 768px) {
-            #sidebar { transform: translateX(-100%); }
-            #sidebar.show { transform: translateX(0); }
-            #main-content { margin-left: 0; }
-        }
-        /* Backdrop sidebar mobile */
-        #sidebar-backdrop {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0,0,0,.5);
-            z-index: 999;
-        }
-        #sidebar-backdrop.show { display: block; }
-        /* Modales responsive */
-        @media (max-width: 576px) {
-            .modal-dialog { margin: .5rem; max-width: calc(100vw - 1rem) !important; }
-            .modal-lg, .modal-xl { max-width: calc(100vw - 1rem) !important; }
-        }
-    </style>
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('styles')
 </head>
 <body>
@@ -158,68 +25,115 @@
 {{-- Backdrop mobile --}}
 <div id="sidebar-backdrop"></div>
 
+@php
+$inMaison  = request()->routeIs('calendar.*','tasks.*','meals.*','shopping.*','inventory.*','vehicles.*');
+$inFamille = request()->routeIs('school.*','rewards.*','contacts.*','notes.*');
+$inSante   = request()->routeIs('health.*');
+$inAdmin   = request()->routeIs('documents.*','expenses.*','reminders.*','budget.*');
+@endphp
+
 {{-- Sidebar --}}
 <nav id="sidebar">
     <div class="brand">
-        <h5><i class="bi bi-house-heart-fill me-2 text-indigo-400"></i>Life Manager</h5>
+        <h5><i class="bi bi-house-heart-fill me-2" style="color:#a5b4fc"></i>Life Manager</h5>
         @if(auth()->user()->currentHousehold())
             <small>{{ auth()->user()->currentHousehold()->name }}</small>
         @endif
     </div>
     <div class="sidebar-nav py-2">
-        <div class="section-label">Principal</div>
+
+        {{-- Dashboard --}}
         <a href="{{ route('dashboard') }}" class="nav-link @active('dashboard')">
             <i class="bi bi-grid-1x2-fill"></i> Tableau de bord
         </a>
         <a href="{{ route('search') }}" class="nav-link @active('search')">
             <i class="bi bi-search"></i> Recherche
         </a>
-        <div class="section-label">Organisation</div>
-        <a href="{{ route('calendar.index') }}" class="nav-link @active('calendar.*')">
-            <i class="bi bi-calendar3"></i> Calendrier
-        </a>
-        <a href="{{ route('tasks.index') }}" class="nav-link @active('tasks.*')">
-            <i class="bi bi-check2-square"></i> Tâches & Devoirs
-        </a>
-        <a href="{{ route('reminders.index') }}" class="nav-link @active('reminders.*')">
-            <i class="bi bi-bell"></i> Rappels
-        </a>
-        <a href="{{ route('notes.index') }}" class="nav-link @active('notes.*')">
-            <i class="bi bi-sticky"></i> Notes
-        </a>
-        <div class="section-label">Famille</div>
-        <a href="{{ route('documents.index') }}" class="nav-link @active('documents.*')">
-            <i class="bi bi-folder2-open"></i> Documents
-        </a>
-        <a href="{{ route('expenses.index') }}" class="nav-link @active('expenses.*')">
-            <i class="bi bi-cash-stack"></i> Dépenses
-        </a>
-        <a href="{{ route('meals.index') }}" class="nav-link @active('meals.*')">
-            <i class="bi bi-egg-fried"></i> Repas
-        </a>
-        <a href="{{ route('shopping.index') }}" class="nav-link @active('shopping.*')">
-            <i class="bi bi-cart3"></i> Courses
-        </a>
-        <a href="{{ route('school.index') }}" class="nav-link @active('school.*')">
-            <i class="bi bi-mortarboard"></i> École
-        </a>
-        <a href="{{ route('rewards.index') }}" class="nav-link @active('rewards.*')">
-            <i class="bi bi-trophy"></i> Récompenses
-        </a>
-        <div class="section-label">Maison & Santé</div>
-        <a href="{{ route('health.index') }}" class="nav-link @active('health.*')">
-            <i class="bi bi-heart-pulse"></i> Santé
-        </a>
-        <a href="{{ route('vehicles.index') }}" class="nav-link @active('vehicles.*')">
-            <i class="bi bi-car-front"></i> Véhicules
-        </a>
-        <a href="{{ route('inventory.index') }}" class="nav-link @active('inventory.*')">
-            <i class="bi bi-boxes"></i> Inventaire
-        </a>
-        <a href="{{ route('contacts.index') }}" class="nav-link @active('contacts.*')">
-            <i class="bi bi-person-lines-fill"></i> Contacts urgence
-        </a>
-        <div class="section-label">Paramètres</div>
+
+        {{-- 🏠 Maison --}}
+        <button class="sidebar-group-toggle {{ $inMaison ? '' : 'collapsed' }}"
+                data-bs-toggle="collapse" data-bs-target="#grp-maison"
+                aria-expanded="{{ $inMaison ? 'true' : 'false' }}">
+            <span><span class="sidebar-group-emoji">🏠</span> Maison</span>
+            <i class="bi bi-chevron-down sidebar-chevron"></i>
+        </button>
+        <div id="grp-maison" class="collapse {{ $inMaison ? 'show' : '' }}">
+            <a href="{{ route('calendar.index') }}" class="nav-link nav-link-sub @active('calendar.*')">
+                <i class="bi bi-calendar3"></i> Calendrier
+            </a>
+            <a href="{{ route('tasks.index') }}" class="nav-link nav-link-sub @active('tasks.*')">
+                <i class="bi bi-check2-square"></i> Tâches & Devoirs
+            </a>
+            <a href="{{ route('meals.index') }}" class="nav-link nav-link-sub @active('meals.*')">
+                <i class="bi bi-egg-fried"></i> Repas
+            </a>
+            <a href="{{ route('shopping.index') }}" class="nav-link nav-link-sub @active('shopping.*')">
+                <i class="bi bi-cart3"></i> Courses
+            </a>
+            <a href="{{ route('inventory.index') }}" class="nav-link nav-link-sub @active('inventory.*')">
+                <i class="bi bi-boxes"></i> Inventaire
+            </a>
+            <a href="{{ route('vehicles.index') }}" class="nav-link nav-link-sub @active('vehicles.*')">
+                <i class="bi bi-car-front"></i> Véhicules
+            </a>
+        </div>
+
+        {{-- 👨‍👩‍👧 Famille --}}
+        <button class="sidebar-group-toggle {{ $inFamille ? '' : 'collapsed' }}"
+                data-bs-toggle="collapse" data-bs-target="#grp-famille"
+                aria-expanded="{{ $inFamille ? 'true' : 'false' }}">
+            <span><span class="sidebar-group-emoji">👨‍👩‍👧</span> Famille</span>
+            <i class="bi bi-chevron-down sidebar-chevron"></i>
+        </button>
+        <div id="grp-famille" class="collapse {{ $inFamille ? 'show' : '' }}">
+            <a href="{{ route('school.index') }}" class="nav-link nav-link-sub @active('school.*')">
+                <i class="bi bi-mortarboard"></i> École
+            </a>
+            <a href="{{ route('rewards.index') }}" class="nav-link nav-link-sub @active('rewards.*')">
+                <i class="bi bi-trophy"></i> Récompenses
+            </a>
+            <a href="{{ route('contacts.index') }}" class="nav-link nav-link-sub @active('contacts.*')">
+                <i class="bi bi-person-lines-fill"></i> Contacts urgence
+            </a>
+            <a href="{{ route('notes.index') }}" class="nav-link nav-link-sub @active('notes.*')">
+                <i class="bi bi-sticky"></i> Notes
+            </a>
+        </div>
+
+        {{-- ❤️ Santé --}}
+        <button class="sidebar-group-toggle {{ $inSante ? '' : 'collapsed' }}"
+                data-bs-toggle="collapse" data-bs-target="#grp-sante"
+                aria-expanded="{{ $inSante ? 'true' : 'false' }}">
+            <span><span class="sidebar-group-emoji">❤️</span> Santé</span>
+            <i class="bi bi-chevron-down sidebar-chevron"></i>
+        </button>
+        <div id="grp-sante" class="collapse {{ $inSante ? 'show' : '' }}">
+            <a href="{{ route('health.index') }}" class="nav-link nav-link-sub @active('health.*')">
+                <i class="bi bi-heart-pulse"></i> Santé
+            </a>
+        </div>
+
+        {{-- 🗂 Administration --}}
+        <button class="sidebar-group-toggle {{ $inAdmin ? '' : 'collapsed' }}"
+                data-bs-toggle="collapse" data-bs-target="#grp-admin"
+                aria-expanded="{{ $inAdmin ? 'true' : 'false' }}">
+            <span><span class="sidebar-group-emoji">🗂</span> Administration</span>
+            <i class="bi bi-chevron-down sidebar-chevron"></i>
+        </button>
+        <div id="grp-admin" class="collapse {{ $inAdmin ? 'show' : '' }}">
+            <a href="{{ route('documents.index') }}" class="nav-link nav-link-sub @active('documents.*')">
+                <i class="bi bi-folder2-open"></i> Documents
+            </a>
+            <a href="{{ route('expenses.index') }}" class="nav-link nav-link-sub @active('expenses.*')">
+                <i class="bi bi-cash-stack"></i> Dépenses
+            </a>
+            <a href="{{ route('reminders.index') }}" class="nav-link nav-link-sub @active('reminders.*')">
+                <i class="bi bi-bell"></i> Rappels
+            </a>
+        </div>
+
+        {{-- Paramètres --}}
+        <div class="sidebar-sep"></div>
         <a href="{{ route('profile.edit') }}" class="nav-link @active('profile.*')">
             <i class="bi bi-person-circle"></i> Mon profil
         </a>
@@ -245,7 +159,6 @@
             <i class="bi bi-list fs-5"></i>
         </button>
         <div class="d-flex align-items-center gap-3 ms-auto">
-            {{-- Bouton installation PWA (masqué par défaut, affiché par JS si disponible) --}}
             <button id="pwa-install-btn" class="btn btn-sm btn-outline-primary d-none" title="Installer l'application">
                 <i class="bi bi-download me-1"></i><span class="d-none d-md-inline">Installer l'app</span>
             </button>
@@ -318,55 +231,35 @@
     </div>
 
     {{-- Content --}}
-    <main class="p-4">
+    <main class="p-4 pb-5 pb-md-4">
         @yield('content')
     </main>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-    // Mobile sidebar toggle
-    const sidebar   = document.getElementById('sidebar');
-    const backdrop  = document.getElementById('sidebar-backdrop');
-    function openSidebar()  { sidebar.classList.add('show');    backdrop.classList.add('show'); }
-    function closeSidebar() { sidebar.classList.remove('show'); backdrop.classList.remove('show'); }
-    document.getElementById('sidebarToggle')?.addEventListener('click', openSidebar);
-    backdrop.addEventListener('click', closeSidebar);
-    // Fermer la sidebar quand on clique sur un lien (mobile)
-    sidebar.querySelectorAll('.nav-link').forEach(l => l.addEventListener('click', () => {
-        if (window.innerWidth < 768) closeSidebar();
-    }));
+{{-- Mobile bottom navigation --}}
+<nav id="bottom-nav" class="d-md-none">
+    <a href="{{ route('dashboard') }}" class="bottom-nav-item {{ request()->routeIs('dashboard') ? 'active' : '' }}">
+        <i class="bi bi-grid-1x2-fill"></i>
+        <span>Accueil</span>
+    </a>
+    <a href="{{ route('calendar.index') }}" class="bottom-nav-item {{ $inMaison ? 'active' : '' }}">
+        <i class="bi bi-house-fill"></i>
+        <span>Maison</span>
+    </a>
+    <a href="{{ route('school.index') }}" class="bottom-nav-item {{ $inFamille ? 'active' : '' }}">
+        <i class="bi bi-people-fill"></i>
+        <span>Famille</span>
+    </a>
+    <a href="{{ route('health.index') }}" class="bottom-nav-item {{ $inSante ? 'active' : '' }}">
+        <i class="bi bi-heart-pulse-fill"></i>
+        <span>Santé</span>
+    </a>
+    <a href="{{ route('documents.index') }}" class="bottom-nav-item {{ $inAdmin ? 'active' : '' }}">
+        <i class="bi bi-folder2-open"></i>
+        <span>Admin</span>
+    </a>
+</nav>
 
-    // ── Service Worker ────────────────────────────────────────────────────────
-    if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/sw.js').catch(() => {});
-        });
-    }
-
-    // ── Bouton d'installation PWA ─────────────────────────────────────────────
-    let deferredPrompt = null;
-    const installBtn = document.getElementById('pwa-install-btn');
-
-    window.addEventListener('beforeinstallprompt', e => {
-        e.preventDefault();
-        deferredPrompt = e;
-        if (installBtn) installBtn.classList.remove('d-none');
-    });
-
-    installBtn?.addEventListener('click', async () => {
-        if (!deferredPrompt) return;
-        deferredPrompt.prompt();
-        const { outcome } = await deferredPrompt.userChoice;
-        deferredPrompt = null;
-        if (outcome === 'accepted') installBtn.classList.add('d-none');
-    });
-
-    window.addEventListener('appinstalled', () => {
-        if (installBtn) installBtn.classList.add('d-none');
-        deferredPrompt = null;
-    });
-</script>
 @stack('scripts')
 </body>
 </html>

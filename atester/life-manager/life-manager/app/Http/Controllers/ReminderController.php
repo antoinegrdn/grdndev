@@ -2,16 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Reminder\StoreReminderRequest;
 use App\Models\Reminder;
-use Illuminate\Http\Request;
 
 class ReminderController extends Controller
 {
-    private function household()
-    {
-        return auth()->user()->currentHousehold();
-    }
-
     public function index()
     {
         $household = $this->household();
@@ -30,14 +25,9 @@ class ReminderController extends Controller
         return view('reminders.index', compact('upcoming', 'done', 'household'));
     }
 
-    public function store(Request $request)
+    public function store(StoreReminderRequest $request)
     {
-        $data = $request->validate([
-            'title'       => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'type'        => 'required|in:facture,rdv,devoir,document,autre',
-            'remind_at'   => 'required|date',
-        ]);
+        $data = $request->validated();
 
         $data['household_id'] = $this->household()->id;
         $data['user_id']      = auth()->id();
@@ -49,7 +39,7 @@ class ReminderController extends Controller
 
     public function toggle(Reminder $reminder)
     {
-        abort_if($reminder->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $reminder);
         $reminder->update(['is_done' => !$reminder->is_done]);
 
         return back();
@@ -57,7 +47,7 @@ class ReminderController extends Controller
 
     public function destroy(Reminder $reminder)
     {
-        abort_if($reminder->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $reminder);
         $reminder->delete();
 
         return back()->with('success', 'Rappel supprimé.');

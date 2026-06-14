@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class InventoryItem extends Model
 {
+    use HasFactory;
     protected $fillable = [
         'household_id','user_id','name','category','location','quantity','unit',
         'expiry_date','price','brand','serial_number','warranty_expiry','notes',

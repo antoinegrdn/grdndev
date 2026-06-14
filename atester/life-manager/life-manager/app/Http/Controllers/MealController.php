@@ -5,16 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\MealPlan;
 use App\Models\ShoppingItem;
 use App\Models\ShoppingList;
+use App\Http\Requests\Meal\AddToShoppingRequest;
+use App\Http\Requests\Meal\StoreMealRequest;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 class MealController extends Controller
 {
-    private function household()
-    {
-        return auth()->user()->currentHousehold();
-    }
-
     public function index(Request $request)
     {
         $household = $this->household();
@@ -25,7 +22,7 @@ class MealController extends Controller
             : Carbon::now()->startOfWeek(Carbon::MONDAY);
 
         $meals = MealPlan::where('household_id', $household->id)
-            ->where('week_start', $weekStart->format('Y-m-d'))
+            ->whereDate('week_start', $weekStart->format('Y-m-d'))
             ->get()
             ->groupBy(fn($m) => $m->day_of_week . '_' . $m->meal_type);
 
@@ -35,17 +32,10 @@ class MealController extends Controller
         return view('meals.index', compact('meals', 'weekStart', 'prevWeek', 'nextWeek'));
     }
 
-    public function store(Request $request)
+    public function store(StoreMealRequest $request)
     {
         $household = $this->household();
-
-        $data = $request->validate([
-            'week_start'  => 'required|date',
-            'day_of_week' => 'required|integer|between:0,6',
-            'meal_type'   => 'required|in:breakfast,lunch,dinner',
-            'title'       => 'required|string|max:255',
-            'notes'       => 'nullable|string',
-        ]);
+        $data      = $request->validated();
 
         MealPlan::create(array_merge($data, ['household_id' => $household->id]));
 
@@ -54,20 +44,16 @@ class MealController extends Controller
 
     public function destroy(MealPlan $meal)
     {
-        abort_if($meal->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $meal);
         $meal->delete();
 
         return back()->with('success', 'Repas supprimé.');
     }
 
-    public function addToShopping(Request $request)
+    public function addToShopping(AddToShoppingRequest $request)
     {
         $household = $this->household();
-
-        $data = $request->validate([
-            'items'   => 'required|string',
-            'list_id' => 'nullable|exists:shopping_lists,id',
-        ]);
+        $data      = $request->validated();
 
         // Récupérer ou créer la liste active
         $list = $data['list_id']

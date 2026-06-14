@@ -1,0 +1,6 @@
+<Files ".env">
+  Require all denied
+</Files>
+
+RedirectMatch 404 ^/src/.*$
+RedirectMatch 404 ^/storage/.*$

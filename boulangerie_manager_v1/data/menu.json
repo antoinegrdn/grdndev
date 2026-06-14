@@ -1,0 +1,15 @@
+{
+  "today": {
+    "items": [
+      "Baguette tradition",
+      "Croissant pur beurre",
+      "Flan pâtissier"
+    ]
+  },
+  "week": {
+    "items": [
+      "Pain de campagne (mercredi)",
+      "Brioche (samedi)"
+    ]
+  }
+}

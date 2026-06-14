@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Household;
-use Illuminate\Http\Request;
+use App\Http\Requests\Household\JoinHouseholdRequest;
+use App\Http\Requests\Household\StoreHouseholdRequest;
+use App\Http\Requests\Household\UpdateMemberRequest;
 use Illuminate\Support\Str;
 
 class HouseholdController extends Controller
@@ -13,11 +15,9 @@ class HouseholdController extends Controller
         return view('household.create');
     }
 
-    public function store(Request $request)
+    public function store(StoreHouseholdRequest $request)
     {
-        $data = $request->validate([
-            'name' => 'required|string|max:255',
-        ]);
+        $data = $request->validated();
 
         $household = Household::create([
             'name'        => $data['name'],
@@ -38,11 +38,9 @@ class HouseholdController extends Controller
         return view('household.join');
     }
 
-    public function joinStore(Request $request)
+    public function joinStore(JoinHouseholdRequest $request)
     {
-        $data = $request->validate([
-            'invite_code' => 'required|string',
-        ]);
+        $data = $request->validated();
 
         $household = Household::where('invite_code', strtoupper($data['invite_code']))->firstOrFail();
 
@@ -66,13 +64,10 @@ class HouseholdController extends Controller
         return view('household.settings', compact('household'));
     }
 
-    public function updateMember(Request $request, $userId)
+    public function updateMember(UpdateMemberRequest $request, $userId)
     {
         $household = auth()->user()->currentHousehold();
-        $data = $request->validate([
-            'role'  => 'required|in:parent,child,guest',
-            'color' => 'required|string|max:7',
-        ]);
+        $data      = $request->validated();
 
         $household->members()->updateExistingPivot($userId, $data);
 

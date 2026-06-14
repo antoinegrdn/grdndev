@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Models\SchoolGrade;
+use App\Models\SchoolHomework;
 use App\Models\SchoolProfile;
 use App\Models\SchoolTeacher;
+use App\Http\Requests\School\StoreGradeRequest;
+use App\Http\Requests\School\StoreSchoolProfileRequest;
+use App\Http\Requests\School\StoreTeacherRequest;
 use Illuminate\Http\Request;
 
 class SchoolController extends Controller
 {
-    private function household() { return auth()->user()->currentHousehold(); }
-
     public function index(Request $request)
     {
         $household = $this->household();
-        $profiles  = $household->schoolProfiles()->with(['child','grades','teachers'])->get();
+        $profiles  = $household->schoolProfiles()->with(['child','grades','teachers','homeworks'])->get();
         $members   = $household->members;
         $selected  = $request->input('child');
 
@@ -25,15 +27,9 @@ class SchoolController extends Controller
         return view('school.index', compact('profiles', 'members', 'profile', 'household'));
     }
 
-    public function storeProfile(Request $request)
+    public function storeProfile(StoreSchoolProfileRequest $request)
     {
-        $data = $request->validate([
-            'user_id'       => 'required|exists:users,id',
-            'school_name'   => 'nullable|string|max:255',
-            'class'         => 'nullable|string|max:50',
-            'class_teacher' => 'nullable|string|max:255',
-            'notes'         => 'nullable|string',
-        ]);
+        $data = $request->validated();
         $data['household_id'] = $this->household()->id;
 
         SchoolProfile::updateOrCreate(
@@ -44,19 +40,11 @@ class SchoolController extends Controller
         return back()->with('success', 'Profil scolaire mis à jour.');
     }
 
-    public function storeGrade(Request $request, SchoolProfile $profile)
+    public function storeGrade(StoreGradeRequest $request, SchoolProfile $profile)
     {
-        abort_if($profile->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $profile);
 
-        $data = $request->validate([
-            'subject'   => 'required|string|max:100',
-            'grade'     => 'required|numeric|min:0',
-            'max_grade' => 'required|numeric|min:1',
-            'trimester' => 'required|in:1,2,3',
-            'date'      => 'required|date',
-            'title'     => 'nullable|string|max:255',
-            'notes'     => 'nullable|string',
-        ]);
+        $data = $request->validated();
         $data['school_profile_id'] = $profile->id;
 
         SchoolGrade::create($data);
@@ -65,22 +53,16 @@ class SchoolController extends Controller
 
     public function destroyGrade(SchoolProfile $profile, SchoolGrade $grade)
     {
-        abort_if($profile->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $profile);
         $grade->delete();
         return back();
     }
 
-    public function storeTeacher(Request $request, SchoolProfile $profile)
+    public function storeTeacher(StoreTeacherRequest $request, SchoolProfile $profile)
     {
-        abort_if($profile->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $profile);
 
-        $data = $request->validate([
-            'name'    => 'required|string|max:255',
-            'subject' => 'required|string|max:100',
-            'email'   => 'nullable|email',
-            'phone'   => 'nullable|string|max:20',
-            'notes'   => 'nullable|string',
-        ]);
+        $data = $request->validated();
         $data['school_profile_id'] = $profile->id;
 
         SchoolTeacher::create($data);
@@ -89,8 +71,37 @@ class SchoolController extends Controller
 
     public function destroyTeacher(SchoolProfile $profile, SchoolTeacher $teacher)
     {
-        abort_if($profile->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $profile);
         $teacher->delete();
+        return back();
+    }
+
+    public function storeHomework(Request $request, SchoolProfile $profile)
+    {
+        $this->authorize('manage', $profile);
+
+        $data = $request->validate([
+            'subject'     => 'required|string|max:100',
+            'description' => 'required|string|max:1000',
+            'due_date'    => 'nullable|date',
+        ]);
+
+        SchoolHomework::create(array_merge($data, ['school_profile_id' => $profile->id]));
+
+        return back()->with('success', 'Devoir ajouté !');
+    }
+
+    public function toggleHomework(SchoolProfile $profile, SchoolHomework $homework)
+    {
+        $this->authorize('manage', $profile);
+        $homework->update(['is_done' => !$homework->is_done]);
+        return back();
+    }
+
+    public function destroyHomework(SchoolProfile $profile, SchoolHomework $homework)
+    {
+        $this->authorize('manage', $profile);
+        $homework->delete();
         return back();
     }
 }

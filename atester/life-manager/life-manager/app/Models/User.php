@@ -34,6 +34,16 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->households()->first();
     }
 
+    public function isParentInHousehold(?Household $household): bool
+    {
+        if (! $household) return false;
+
+        return $this->households()
+            ->where('households.id', $household->id)
+            ->wherePivot('role', 'parent')
+            ->exists();
+    }
+
     public function tasks(): HasMany
     {
         return $this->hasMany(Task::class, 'assigned_to');

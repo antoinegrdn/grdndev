@@ -1,0 +1,4 @@
+@import "bootstrap/dist/css/bootstrap.min.css";
+
+/* petit confort */
+.table td, .table th { vertical-align: middle; }

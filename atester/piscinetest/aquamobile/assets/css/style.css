@@ -1,0 +1,352 @@
+/* =============================================================
+   AquaMobile — Feuille de styles personnalisée
+   Bootstrap 5.3 est chargé avant ce fichier
+   ============================================================= */
+
+/* ---- Variables & reset ---- */
+:root {
+    --am-blue:      #0d6efd;
+    --am-dark-blue: #0d3a6e;
+    --am-cyan:      #0dcaf0;
+    --am-sidebar:   250px;
+    --am-radius:    1rem;
+    --am-shadow:    0 4px 24px rgba(0, 0, 0, 0.08);
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: #212529;
+}
+
+/* Section padding vertical uniforme */
+.py-section {
+    padding-top: 6rem;
+    padding-bottom: 6rem;
+}
+
+/* ================================================================
+   NAVBAR
+================================================================ */
+.nav-transparent {
+    background: transparent;
+    transition: background 0.35s ease, box-shadow 0.35s ease;
+}
+
+/* Ajouté par JS quand l'utilisateur scrolle */
+.nav-scrolled {
+    background: linear-gradient(135deg, var(--am-dark-blue), var(--am-blue)) !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+}
+
+/* ================================================================
+   HERO
+================================================================ */
+.hero-section {
+    position: relative;
+    min-height: 100vh;
+    /* Dégradé "eau" — remplacer par une image si disponible :
+       background: url('../img/pool.jpg') center/cover no-repeat; */
+    background: linear-gradient(160deg, #0a2a5c 0%, #0d4da1 40%, #0dcaf0 100%);
+    overflow: hidden;
+}
+
+/* Vague décorative en bas du hero */
+.hero-section::after {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    left: 0;
+    width: 100%;
+    height: 80px;
+    background: white;
+    clip-path: ellipse(55% 100% at 50% 100%);
+}
+
+/* Overlay léger pour lisibilité du texte */
+.hero-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 30, 70, 0.35);
+}
+
+/* Flèche scroll-down centrée en bas du hero */
+.hero-scroll {
+    position: absolute;
+    bottom: 90px;
+    left: 50%;
+    transform: translateX(-50%);
+    animation: bounceY 2s infinite;
+    opacity: 0.7;
+}
+
+@keyframes bounceY {
+    0%, 100% { transform: translateX(-50%) translateY(0); }
+    50%       { transform: translateX(-50%) translateY(8px); }
+}
+
+/* ================================================================
+   BADGE DE SECTION (titre de section)
+================================================================ */
+.section-badge {
+    background-color: rgba(13, 110, 253, 0.1);
+    color: var(--am-blue);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+/* ================================================================
+   CARTES SERVICES
+================================================================ */
+.service-card {
+    border-radius: var(--am-radius) !important;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.service-card:hover {
+    transform: translateY(-6px);
+    box-shadow: var(--am-shadow) !important;
+}
+
+/* Icône ronde dans les cards service */
+.service-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1rem;
+}
+
+/* ================================================================
+   CARTES TARIFS
+================================================================ */
+.pricing-card {
+    border-radius: var(--am-radius) !important;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.pricing-card:hover {
+    transform: translateY(-6px);
+    box-shadow: var(--am-shadow) !important;
+}
+
+/* Le prix affiché en gros */
+.pricing-price {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+    margin-bottom: 0.25rem;
+}
+
+/* Carte mise en avant (bleu) */
+.pricing-featured {
+    background: linear-gradient(145deg, var(--am-dark-blue), var(--am-blue));
+}
+
+/* ================================================================
+   SECTION CONTACT — icône ronde
+================================================================ */
+.contact-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+/* ================================================================
+   FORMULAIRE
+================================================================ */
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--am-blue);
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15);
+}
+
+.letter-spacing {
+    letter-spacing: 0.06em;
+}
+
+/* ================================================================
+   SECTION PROBLÈME
+================================================================ */
+.problem-card {
+    background: #fff8f0;
+    border: 1px solid #ffe8cc;
+    transition: transform 0.2s ease;
+}
+.problem-card:hover {
+    transform: translateY(-4px);
+}
+
+/* ================================================================
+   SECTION SOLUTION — icône bénéfice
+================================================================ */
+.solution-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* ================================================================
+   SECTION CONFIANCE — icône atout
+================================================================ */
+.trust-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.trust-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.trust-card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--am-shadow) !important;
+}
+
+/* ================================================================
+   BOUTONS FLOTTANTS — WhatsApp + Appel
+================================================================ */
+.floating-actions {
+    position: fixed;
+    bottom: 28px;
+    right: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    z-index: 999;
+}
+
+.floating-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    color: white;
+    text-decoration: none;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    position: relative;
+}
+
+.floating-btn:hover {
+    color: white;
+    transform: scale(1.12);
+}
+
+.floating-wa {
+    background: #25d366;
+    box-shadow: 0 6px 20px rgba(37, 211, 102, 0.45);
+}
+.floating-wa:hover {
+    box-shadow: 0 8px 28px rgba(37, 211, 102, 0.6);
+}
+
+.floating-call {
+    background: var(--am-blue);
+    box-shadow: 0 6px 20px rgba(13, 110, 253, 0.4);
+}
+.floating-call:hover {
+    box-shadow: 0 8px 28px rgba(13, 110, 253, 0.55);
+}
+
+/* Pulsation WhatsApp */
+.floating-wa::before {
+    content: '';
+    position: absolute;
+    width: 56px;
+    height: 56px;
+    background: rgba(37, 211, 102, 0.35);
+    border-radius: 50%;
+    animation: pulse-wa 2.5s infinite;
+}
+
+@keyframes pulse-wa {
+    0%   { transform: scale(1); opacity: 0.8; }
+    70%  { transform: scale(1.6); opacity: 0; }
+    100% { transform: scale(1.6); opacity: 0; }
+}
+
+/* ================================================================
+   BACK-OFFICE ADMIN — Sidebar + Layout
+================================================================ */
+
+/* Zone de contenu principale, décalée à droite pour laisser place à la sidebar */
+.admin-main {
+    margin-left: var(--am-sidebar);
+    min-height: 100vh;
+    transition: margin-left 0.3s ease;
+}
+
+/* Lien actif dans la sidebar */
+#sidebar .nav-link.active {
+    background: rgba(255, 255, 255, 0.2);
+    font-weight: 600;
+}
+
+/* Hover sur les liens sidebar */
+#sidebar .nav-link:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* Sidebar ouverte en mobile (ajoutée par JS) */
+.sidebar-open {
+    transform: translateX(0) !important;
+}
+
+/* ---- Mobile : sidebar masquée par défaut ---- */
+@media (max-width: 991.98px) {
+    #sidebar {
+        transform: translateX(-100%);
+        transition: transform 0.3s ease;
+        z-index: 1050;
+    }
+
+    /* Le contenu prend toute la largeur sur mobile */
+    .admin-main {
+        margin-left: 0;
+    }
+}
+
+/* ================================================================
+   UTILITAIRES DIVERS
+================================================================ */
+
+/* Carte arrondie cohérente */
+.rounded-4 {
+    border-radius: var(--am-radius) !important;
+}
+
+/* Ombre légère cohérente */
+.shadow-soft {
+    box-shadow: var(--am-shadow) !important;
+}
+
+/* Icône statistique dans le dashboard admin */
+.stat-icon {
+    width: 56px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}

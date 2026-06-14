@@ -4,22 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Reward;
 use App\Models\RewardClaim;
+use App\Http\Requests\Reward\ReviewClaimRequest;
+use App\Http\Requests\Reward\StoreRewardRequest;
+use App\Http\Requests\Reward\UpdateRewardRequest;
 use Illuminate\Http\Request;
 
 class RewardController extends Controller
 {
-    private function household()
-    {
-        return auth()->user()->currentHousehold();
-    }
-
-    private function isParent(): bool
-    {
-        $household = $this->household();
-        $pivot = $household->members()->where('user_id', auth()->id())->first()?->pivot;
-        return $pivot && $pivot->role === 'parent';
-    }
-
     // Vue enfant : catalogue des récompenses + mes points
     public function index()
     {
@@ -47,7 +38,7 @@ class RewardController extends Controller
     // Vue parent : gérer les récompenses + valider les demandes
     public function manage()
     {
-        abort_if(!$this->isParent(), 403);
+        $this->authorize('parentAction', Reward::class);
 
         $household = $this->household();
 
@@ -68,16 +59,11 @@ class RewardController extends Controller
     }
 
     // Créer une récompense (parent)
-    public function store(Request $request)
+    public function store(StoreRewardRequest $request)
     {
-        abort_if(!$this->isParent(), 403);
+        $this->authorize('parentAction', Reward::class);
 
-        $data = $request->validate([
-            'title'           => 'required|string|max:255',
-            'description'     => 'nullable|string|max:500',
-            'icon'            => 'required|string|max:10',
-            'points_required' => 'required|integer|min:1|max:10000',
-        ]);
+        $data = $request->validated();
 
         $data['household_id'] = $this->household()->id;
         $data['created_by']   = auth()->id();
@@ -87,18 +73,12 @@ class RewardController extends Controller
         return back()->with('success', 'Récompense créée !');
     }
 
-    public function update(Request $request, Reward $reward)
+    public function update(UpdateRewardRequest $request, Reward $reward)
     {
-        abort_if(!$this->isParent(), 403);
-        abort_if($reward->household_id !== $this->household()->id, 403);
+        $this->authorize('parentAction', Reward::class);
+        $this->authorize('manage', $reward);
 
-        $data = $request->validate([
-            'title'           => 'required|string|max:255',
-            'description'     => 'nullable|string|max:500',
-            'icon'            => 'required|string|max:10',
-            'points_required' => 'required|integer|min:1',
-            'is_active'       => 'boolean',
-        ]);
+        $data = $request->validated();
         $data['is_active'] = $request->boolean('is_active');
 
         $reward->update($data);
@@ -108,8 +88,8 @@ class RewardController extends Controller
 
     public function destroy(Reward $reward)
     {
-        abort_if(!$this->isParent(), 403);
-        abort_if($reward->household_id !== $this->household()->id, 403);
+        $this->authorize('parentAction', Reward::class);
+        $this->authorize('manage', $reward);
         $reward->delete();
 
         return back()->with('success', 'Récompense supprimée.');
@@ -118,7 +98,7 @@ class RewardController extends Controller
     // Enfant réclame une récompense
     public function claim(Reward $reward)
     {
-        abort_if($reward->household_id !== $this->household()->id, 403);
+        $this->authorize('manage', $reward);
 
         $household = $this->household();
         $user      = auth()->user();
@@ -149,26 +129,25 @@ class RewardController extends Controller
     }
 
     // Parent approuve ou refuse
-    public function approveClaim(Request $request, RewardClaim $claim)
+    public function approveClaim(ReviewClaimRequest $request, RewardClaim $claim)
     {
-        abort_if(!$this->isParent(), 403);
-        abort_if($claim->reward->household_id !== $this->household()->id, 403);
+        $this->authorize('parentAction', RewardClaim::class);
+        $this->authorize('manage', $claim);
 
-        $data = $request->validate([
-            'action' => 'required|in:approve,reject',
-            'note'   => 'nullable|string|max:255',
-        ]);
+        $data = $request->validated();
 
         if ($data['action'] === 'approve') {
-            // Déduire les points
-            $this->household()->members()->updateExistingPivot($claim->user_id, [
-                'points_total' => \DB::raw("GREATEST(0, points_total - {$claim->reward->points_required})"),
-            ]);
-            $claim->update(['status' => 'approved', 'approved_by' => auth()->id(), 'note' => $data['note']]);
+            // Déduire les points (SQLite-compatible : lecture PHP puis update)
+            $household = $this->household();
+            $member = $household->members()->where('users.id', $claim->user_id)->first();
+            $current = $member ? (int) $member->pivot->points_total : 0;
+            $newPoints = max(0, $current - $claim->reward->points_required);
+            $household->members()->updateExistingPivot($claim->user_id, ['points_total' => $newPoints]);
+            $claim->update(['status' => 'approved', 'approved_by' => auth()->id(), 'note' => $data['note'] ?? null]);
             return back()->with('success', '🎉 Récompense accordée à ' . $claim->user->name . ' !');
         }
 
-        $claim->update(['status' => 'rejected', 'approved_by' => auth()->id(), 'note' => $data['note']]);
+        $claim->update(['status' => 'rejected', 'approved_by' => auth()->id(), 'note' => $data['note'] ?? null]);
 
         return back()->with('success', 'Demande refusée.');
     }
@@ -176,12 +155,9 @@ class RewardController extends Controller
     // Parent ajoute/retire des points manuellement
     public function adjustPoints(Request $request, $userId)
     {
-        abort_if(!$this->isParent(), 403);
+        $this->authorize('parentAction', Reward::class);
 
-        $data = $request->validate([
-            'points' => 'required|integer',
-            'reason' => 'nullable|string|max:255',
-        ]);
+        $data = $request->validate(['points' => 'required|integer', 'reason' => 'nullable|string|max:255']);
 
         $household = $this->household();
         $member = $household->members()->where('user_id', $userId)->first();

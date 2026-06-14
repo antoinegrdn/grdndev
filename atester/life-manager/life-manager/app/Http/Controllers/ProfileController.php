@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Http\Requests\Profile\UpdateProfileRequest;
 
 class ProfileController extends Controller
 {
@@ -11,17 +11,10 @@ class ProfileController extends Controller
         return view('profile.edit', ['user' => auth()->user()]);
     }
 
-    public function update(Request $request)
+    public function update(UpdateProfileRequest $request)
     {
         $user = auth()->user();
-
-        $data = $request->validate([
-            'name'         => 'required|string|max:255',
-            'email'        => 'required|email|unique:users,email,' . $user->id,
-            'timezone'     => 'nullable|timezone',
-            'avatar_color' => 'nullable|string|max:7',
-            'password'     => 'nullable|string|min:8|confirmed',
-        ]);
+        $data = $request->validated();
 
         $user->name  = $data['name'];
         $user->email = $data['email'];
