@@ -70,6 +70,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/guilds/{guild}/groups/{group}/members/{member}/leader', [GuildController::class, 'setGroupLeader']);
         Route::delete('/guilds/{guild}/members/{member}', [GuildController::class, 'kick']);
 
+        // Inventaire
+        Route::post('/inventory/drop', [GameApiController::class, 'dropInventory']);
+
         // Loot au sol
         Route::post('/ground-loot/pickup', [GameApiController::class, 'pickupLoot']);
 

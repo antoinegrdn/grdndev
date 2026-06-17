@@ -535,6 +535,31 @@ class GameApiController extends Controller
         }
     }
 
+    public function dropInventory(Request $request): JsonResponse
+    {
+        $data      = $request->validate([
+            'stack_id' => 'required|integer',
+            'quantity' => 'required|integer|min:1',
+        ]);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+
+        $stack = \App\Models\Inventory::where('id', $data['stack_id'])
+            ->where('character_id', $character->id)
+            ->first();
+
+        if (! $stack) {
+            return response()->json(['error' => 'Stack introuvable.'], 404);
+        }
+
+        $take = min($data['quantity'], $stack->quantity);
+        $stack->quantity -= $take;
+        $stack->quantity > 0 ? $stack->save() : $stack->delete();
+
+        app(\App\Services\InventoryService::class)->refreshWeight($character);
+
+        return response()->json(['message' => "{$take}× jeté(s).", 'dropped' => $take]);
+    }
+
     public function pickupLoot(Request $request): JsonResponse
     {
         $data      = $request->validate(['ground_loot_id' => 'required|integer']);

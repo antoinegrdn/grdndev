@@ -228,7 +228,7 @@ class StatService
             'max_health'        => $maxHealth,
             'pv_loss_pct'       => $pvLossPct,
             'physical_damage'   => (int) floor(((int) floor($for / 2) + $forBonusDamage) * (1 + $meleeBonus / 100) * $noirDebuff),
-            'carry_capacity'    => 10 + (int) floor($for / 2) * 2,
+            'carry_capacity'    => 20 + $for,
             'speed_kmh'         => 3 + (int) floor($agi / 2),
             'stealth'           => (int) floor(($agi + $agiBonusStealth) / 2),
             'detection'         => (int) floor(($agi + $agiBonusStealth) / 2),

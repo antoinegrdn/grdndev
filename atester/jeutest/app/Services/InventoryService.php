@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CharacterStat;
 use App\Models\GameCharacter;
 use App\Models\Inventory;
 use App\Models\Item;
@@ -10,6 +11,12 @@ class InventoryService
 {
     public function add(GameCharacter $character, Item $item, int $quantity, int $quality = 1, ?int $durability = null): Inventory
     {
+        $character = $character->fresh();
+        $over = (float) $character->carry_weight - (float) $character->carry_capacity;
+        if ($over > 5) {
+            throw new \RuntimeException('Surcharge maximale atteinte (+5 kg). Jetez des objets avant de ramasser.');
+        }
+
         $stack = Inventory::firstOrNew([
             'character_id' => $character->id,
             'item_id' => $item->id,
@@ -61,6 +68,13 @@ class InventoryService
             ->join('items', 'inventories.item_id', '=', 'items.id')
             ->sum(\Illuminate\Support\Facades\DB::raw('inventories.quantity * items.weight'));
 
-        $character->forceFill(['carry_weight' => round((float) $weight, 2)])->save();
+        $force = CharacterStat::where('character_id', $character->id)
+            ->where('stat_key', 'force')
+            ->value('value') ?? 2;
+
+        $character->forceFill([
+            'carry_weight'    => round((float) $weight, 2),
+            'carry_capacity'  => 20 + (int) $force,
+        ])->save();
     }
 }

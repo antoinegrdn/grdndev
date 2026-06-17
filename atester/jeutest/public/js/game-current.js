@@ -933,7 +933,10 @@ function renderPanels(data) {
     document.getElementById('health').textContent = c.health;
     document.getElementById('endurance').textContent = c.endurance;
     document.getElementById('hunger').textContent = c.hunger;
-    document.getElementById('weight').textContent = `${c.carry_weight}/${c.carry_capacity}`;
+    const weightEl = document.getElementById('weight');
+    weightEl.textContent = `${c.carry_weight}/${c.carry_capacity}`;
+    const over = c.carry_weight - c.carry_capacity;
+    weightEl.style.color = over > 5 ? '#ff3030' : over > 0 ? '#ffaa30' : '';
     document.getElementById('wallet').textContent = formatCopper(state.walletCopper);
 
     // Mini HP / endurance bars
@@ -952,7 +955,21 @@ function renderPanels(data) {
 
     state.lastInventory = data.inventory || [];
     renderList('inventory', data.inventory, row => `
-        <div><strong>${row.item} Q${row.quality} x${row.quantity}</strong><br><small>${row.type}${row.durability !== null ? ` - dur. ${row.durability}` : ''}</small></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%">
+            <div>
+                <strong>${row.item} Q${row.quality} ×${row.quantity}</strong>
+                <br><small>${row.type}${row.durability !== null ? ` · dur.${row.durability}` : ''} · ${row.weight}kg/u</small>
+            </div>
+            <div style="display:flex;gap:3px;align-items:center;flex-shrink:0">
+                <input type="number" min="1" max="${row.quantity}" value="1"
+                       id="drop_qty_${row.id}"
+                       onclick="event.stopPropagation()"
+                       style="width:42px;background:#1a1a1a;color:#ccc;border:1px solid #333;border-radius:3px;padding:1px 4px;font-size:.72rem;text-align:center">
+                <button onclick="dropItem(${row.id},${row.quantity})"
+                        style="padding:1px 6px;font-size:.75rem;background:#2a1510;border:1px solid #5a2010;color:#c87060;border-radius:3px;cursor:pointer"
+                        title="Jeter">🗑</button>
+            </div>
+        </div>
     `);
 
     renderGroundLootPanel();
@@ -1133,6 +1150,21 @@ async function attackPlayer(targetId) {
 
 function openTradeWithPlayer(name) {
     openTradeFormWith(name);
+}
+
+async function dropItem(stackId, maxQty) {
+    const input = document.getElementById(`drop_qty_${stackId}`);
+    const qty = Math.min(maxQty, Math.max(1, parseInt(input?.value || '1')));
+    try {
+        const data = await api('inventory/drop', {
+            method: 'POST',
+            body: JSON.stringify({ stack_id: stackId, quantity: qty })
+        });
+        log(data.message ?? 'Items jetés.');
+        refreshAll();
+    } catch (e) {
+        log(e.message);
+    }
 }
 
 // ─── LOOT AU SOL ─────────────────────────────────────────────────────────────

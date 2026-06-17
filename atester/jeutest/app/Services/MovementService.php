@@ -26,6 +26,11 @@ class MovementService
         $this->completeIfArrived($character);
         $character = $character->fresh();
 
+        $overWeight = (float) $character->carry_weight - (float) $character->carry_capacity;
+        if ($overWeight > 5) {
+            throw new \RuntimeException('Vous êtes trop chargé pour bouger (surcharge > 5 kg). Jetez des objets.');
+        }
+
         if (MiningAction::where('user_id', $character->user_id)->where('completed', false)->exists()) {
             throw new \RuntimeException('Vous etes occupe a miner.');
         }
@@ -228,7 +233,7 @@ class MovementService
 
         $world = app(WorldGeneratorService::class);
         $weightedDistanceKm = $this->weightedDistance($path, $world);
-        $speedKmh = $this->speedForMode($mode);
+        $speedKmh = $this->speedForMode($mode, $character);
         $seconds = (int) ceil((max(0.1, $weightedDistanceKm) / $speedKmh) * 3600);
         $startedAt ??= CarbonImmutable::now();
 
@@ -270,9 +275,14 @@ class MovementService
         return $newMovement;
     }
 
-    private function speedForMode(string $mode): float
+    private function speedForMode(string $mode, GameCharacter $character): float
     {
-        return $mode === 'run' ? self::RUN_SPEED_KMH : self::WALK_SPEED_KMH;
+        $base = $mode === 'run' ? self::RUN_SPEED_KMH : self::WALK_SPEED_KMH;
+        $over = (float) $character->carry_weight - (float) $character->carry_capacity;
+        if ($over > 0 && $over <= 5) {
+            $base *= 0.80; // -20% si surcharge légère
+        }
+        return $base;
     }
 
     /**
