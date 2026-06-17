@@ -73,6 +73,9 @@ Route::middleware('auth')->group(function () {
         // Loot au sol
         Route::post('/ground-loot/pickup', [GameApiController::class, 'pickupLoot']);
 
+        // Combat
+        Route::post('/attack', [GameApiController::class, 'attack']);
+
         // Races spéciales : Saigné
         Route::get('/special/saigne/status', [SpecialRaceController::class, 'saigneStatus']);
         Route::post('/special/saigne/begin', [SpecialRaceController::class, 'saigneBegin']);

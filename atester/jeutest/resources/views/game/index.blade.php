@@ -34,11 +34,27 @@
 
     <section class="right-panel">
         <div class="status-grid">
-            <div><span>Sante</span><strong id="health">100</strong></div>
-            <div><span>Endurance</span><strong id="endurance">100</strong></div>
+            <div>
+                <span>Sante</span>
+                <strong id="health">100</strong>
+                <div class="stat-mini-bar"><div class="stat-mini-bar-fill" id="healthBarFill" style="width:100%"></div></div>
+            </div>
+            <div>
+                <span>Endurance</span>
+                <strong id="endurance">100</strong>
+                <div class="stat-mini-bar"><div class="stat-mini-bar-fill" id="enduranceBarFill" style="width:100%"></div></div>
+            </div>
             <div><span>Faim</span><strong id="hunger">0</strong></div>
             <div><span>Poids</span><strong id="weight">0/60</strong></div>
             <div><span>Bourse</span><strong id="wallet">0cu</strong></div>
+        </div>
+
+        <div id="morsureBar" class="morsure-banner d-none">
+            <span style="font-size:1.4rem">🩸</span>
+            <div>
+                <strong>Vous avez été mordu par un Lykhan</strong>
+                <small id="morsureCountdown" class="d-block"></small>
+            </div>
         </div>
 
         <div id="miningPanel" class="action-panel d-none">
@@ -80,6 +96,8 @@
             <div id="claimBuildList" class="claim-build-list d-none"></div>
         </div>
 
+        <div id="raceStatusBar" class="race-status-bar"></div>
+
         <ul class="nav nav-tabs" id="gameTabs" role="tablist">
             <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#inventoryTab">Inventaire</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#skillsTab">Metiers</button></li>
@@ -93,12 +111,13 @@
 
         <div class="tab-content">
             <div class="tab-pane fade show active" id="inventoryTab">
+                <div id="nearbyPlayersPanel"></div>
                 <div class="px-2 pt-2">
                     <button class="btn btn-sm btn-outline-warning w-100" onclick="openTradeForm()">Proposer un echange</button>
                 </div>
                 <div id="inventory" class="list-panel"></div>
-                <div id="groundLootPanel"></div>
-                <div id="heldCartesPanel"></div>
+                <div id="groundLootPanel" class="px-2 pb-2"></div>
+                <div id="heldCartesPanel" class="px-2 pb-2"></div>
             </div>
             <div class="tab-pane fade" id="skillsTab"><div id="skills" class="list-panel"></div></div>
             <div class="tab-pane fade" id="craftTab"><div id="crafts" class="list-panel"></div></div>

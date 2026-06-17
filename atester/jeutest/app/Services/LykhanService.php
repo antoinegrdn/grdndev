@@ -30,15 +30,22 @@ class LykhanService
         'noir'  => ['melee' => 35, 'hp' => 25],
     ];
 
+    // Morsure
+    const BITE_CHANCE_PCT     = 1;   // % de chance par attaque
+    const BITE_RESOLVE_HOURS  = 24;  // durée avant résolution
+    const BITE_TRANSFORM_PCT  = 20;  // % de chance de transformation (vs mort)
+
     // Flags
     const FLAG_GENE           = 'lykhan_gene';
     const FLAG_TYPE           = 'lykhan_type';
     const FLAG_PENDING_CHOICE = 'lykhan_pending_type_choice';
-    const FLAG_MANUAL_ACTIVE  = 'lykhan_manual_transformed'; // transformation manuelle (tous types)
+    const FLAG_MANUAL_ACTIVE  = 'lykhan_manual_transformed';
     const FLAG_BLANC_HP_LOSS  = 'lykhan_blanc_hp_loss_pct';
     const FLAG_LAST_KILL_NIGHT= 'lykhan_last_kill_night';
     const FLAG_NO_KILL_STREAK = 'lykhan_no_kill_streak';
-    const FLAG_DAY_DEBUFF     = 'lykhan_day_debuff_until'; // timestamp ISO
+    const FLAG_DAY_DEBUFF     = 'lykhan_day_debuff_until';
+    const FLAG_BITTEN_AT      = 'lykhan_bitten_at';
+    const FLAG_BITTEN_BY      = 'lykhan_bitten_by';
 
     // ─── GÈNE ──────────────────────────────────────────────────────────────────
 
@@ -285,6 +292,72 @@ class LykhanService
         }
     }
 
+    // ─── MORSURE ───────────────────────────────────────────────────────────────
+
+    /**
+     * Tentative de morsure lors d'une attaque Lykhan.
+     * 1% de chance. Résolution 24h après : 80% mort / 20% éveil Lykhan.
+     */
+    public function tryBite(GameCharacter $attacker, GameCharacter $victim): bool
+    {
+        if (!$this->isLykhan($attacker)) return false;
+        if ($this->isBitten($victim)) return false;
+        if (mt_rand(1, 100) > self::BITE_CHANCE_PCT) return false;
+
+        SpecialRaceFlag::set($victim->id, self::FLAG_BITTEN_AT, now()->toIso8601String());
+        SpecialRaceFlag::set($victim->id, self::FLAG_BITTEN_BY, $attacker->name);
+
+        SpecialRaceEvent::log('lykhan_bite', $victim, "{$victim->name} a été mordu par {$attacker->name}. La fièvre monte...", false);
+        return true;
+    }
+
+    public function isBitten(GameCharacter $character): bool
+    {
+        return (bool) SpecialRaceFlag::get($character->id, self::FLAG_BITTEN_AT);
+    }
+
+    public function getBiteData(GameCharacter $character): ?array
+    {
+        $at = SpecialRaceFlag::get($character->id, self::FLAG_BITTEN_AT);
+        if (!$at) return null;
+
+        $resolvesAt = \Carbon\Carbon::parse($at)->addHours(self::BITE_RESOLVE_HOURS);
+        return [
+            'bitten_at'   => $at,
+            'bitten_by'   => SpecialRaceFlag::get($character->id, self::FLAG_BITTEN_BY) ?? 'inconnu',
+            'resolves_at' => $resolvesAt->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Vérifie si une morsure doit être résolue (24h écoulées) et agit en conséquence.
+     * Appelé à chaque chargement du state. Retourne 'transform', 'death' ou null.
+     */
+    public function checkAndResolveBite(GameCharacter $character): ?string
+    {
+        $at = SpecialRaceFlag::get($character->id, self::FLAG_BITTEN_AT);
+        if (!$at) return null;
+
+        if (now()->lt(\Carbon\Carbon::parse($at)->addHours(self::BITE_RESOLVE_HOURS))) {
+            return null;
+        }
+
+        SpecialRaceFlag::where('character_id', $character->id)
+            ->whereIn('flag_key', [self::FLAG_BITTEN_AT, self::FLAG_BITTEN_BY])
+            ->delete();
+
+        if (mt_rand(1, 100) <= self::BITE_TRANSFORM_PCT) {
+            SpecialRaceFlag::set($character->id, self::FLAG_GENE, '1');
+            SpecialRaceFlag::set($character->id, self::FLAG_PENDING_CHOICE, '1');
+            SpecialRaceEvent::log('lykhan_bite_transform', $character, "{$character->name} a survécu à la morsure et s'éveille en Lykhan.", false);
+            return 'transform';
+        }
+
+        app(DeathService::class)->killCharacter($character);
+        SpecialRaceEvent::log('lykhan_bite_death', $character, "{$character->name} n'a pas survécu à la morsure Lykhan.", false);
+        return 'death';
+    }
+
     // ─── STATUT COMPLET ────────────────────────────────────────────────────────
 
     public function statusForCharacter(GameCharacter $character): array
@@ -310,6 +383,9 @@ class LykhanService
             'killed_this_night' => ($type === 'noir') ? $this->hasKilledThisNight($character) : null,
             'no_kill_streak'    => ($type === 'noir') ? $this->getNoKillStreak($character) : null,
             'day_debuff'        => ($type === 'noir') ? $this->hasDayDebuff($character) : null,
+
+            // Morsure
+            'morsure'           => $this->getBiteData($character),
         ];
     }
 

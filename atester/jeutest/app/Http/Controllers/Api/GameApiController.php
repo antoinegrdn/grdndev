@@ -163,7 +163,12 @@ class GameApiController extends Controller
                 'dead_character_race' => $c->dead_character_race,
                 'held_since'          => $c->held_since?->toDateTimeString(),
             ])->values(),
-            'lykhan'             => app(LykhanService::class)->statusForCharacter($character),
+            'lykhan'             => (function() use ($character) {
+                $svc = app(LykhanService::class);
+                $svc->checkAndResolveBite($character);
+                $character = $character->fresh();
+                return $svc->statusForCharacter($character);
+            })(),
             'ground_loot'        => GroundLoot::nearPoint($positionX, $positionY, 0.5)
                 ->map(fn ($loot) => [
                     'id'         => $loot->id,
@@ -543,6 +548,39 @@ class GameApiController extends Controller
         }
     }
 
+    public function attack(Request $request): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        if (!$character || $character->died_at !== null) {
+            return response()->json(['error' => 'Impossible.'], 422);
+        }
+
+        $targetId = $request->integer('target_id');
+        $target   = GameCharacter::whereNull('died_at')->find($targetId);
+
+        if (!$target || $target->id === $character->id) {
+            return response()->json(['error' => 'Cible invalide.'], 422);
+        }
+
+        $cx = (float) ($character->precise_x ?? $character->x);
+        $cy = (float) ($character->precise_y ?? $character->y);
+        $tx = (float) ($target->precise_x ?? $target->x);
+        $ty = (float) ($target->precise_y ?? $target->y);
+
+        if (hypot($cx - $tx, $cy - $ty) > 0.5) {
+            return response()->json(['error' => 'Cible trop loin (rayon 500m).'], 422);
+        }
+
+        $bitten = app(LykhanService::class)->tryBite($character, $target);
+
+        return response()->json([
+            'message' => $bitten
+                ? "Vous mordez {$target->name}. Une sensation étrange se répand en lui..."
+                : "Vous attaquez {$target->name}.",
+            'bitten'  => $bitten,
+        ]);
+    }
+
     private function nearbyCharacters(GameCharacter $character, float $px, float $py): array
     {
         $knownIds = Trade::where(fn ($q) => $q->where('initiator_id', $character->id)->orWhere('receiver_id', $character->id))
@@ -559,6 +597,7 @@ class GameApiController extends Controller
 
         $nearbies = GameCharacter::query()
             ->where('id', '!=', $character->id)
+            ->whereNull('died_at')
             ->whereBetween('x', [(int) floor($px) - 6, (int) floor($px) + 6])
             ->whereBetween('y', [(int) floor($py) - 6, (int) floor($py) + 6])
             ->limit(50)

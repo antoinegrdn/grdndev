@@ -245,6 +245,7 @@ async function refreshAll() {
     state.diedAt           = data.died_at || null;
     state.heldCartes       = data.held_cartes || [];
     state.lykhan           = data.lykhan || null;
+    state.morsure          = data.lykhan?.morsure || null;
 
     // Choix de type Lykhan en attente après premier kill
     if (state.lykhan?.pending_choice) openLykhanChoiceModal();
@@ -934,7 +935,20 @@ function renderPanels(data) {
     document.getElementById('hunger').textContent = c.hunger;
     document.getElementById('weight').textContent = `${c.carry_weight}/${c.carry_capacity}`;
     document.getElementById('wallet').textContent = formatCopper(state.walletCopper);
+
+    // Mini HP / endurance bars
+    const maxHp  = state.computedStats?.max_health || 100;
+    const hpPct  = Math.min(100, Math.max(0, (c.health / maxHp) * 100));
+    const endPct = Math.min(100, Math.max(0, c.endurance));
+    const hbf = document.getElementById('healthBarFill');
+    const ebf = document.getElementById('enduranceBarFill');
+    if (hbf) hbf.style.width = hpPct + '%';
+    if (ebf) ebf.style.width = endPct + '%';
+
     renderZoneFeedback(state.nearbyZones, data.skills || []);
+    renderMorsureBar();
+    renderRaceStatusBar();
+    renderNearbyPlayers();
 
     state.lastInventory = data.inventory || [];
     renderList('inventory', data.inventory, row => `
@@ -948,17 +962,177 @@ function renderPanels(data) {
 
     const selectedKeys = new Set(state.professionSelection.selected || []);
     const craftRecipes = data.recipes.filter(r => r.type === 'craft' && (!r.profession_key || selectedKeys.has(r.profession_key)));
-    renderList('crafts', craftRecipes, row => recipeHtml(row, 'craft'));
+    renderCraftPanel(craftRecipes);
 
     const buildRecipes = data.recipes.filter(r => r.type === 'building');
     renderBuildMenu(buildRecipes);
 
-    const nearby = state.nearbyBuildings.length
-        ? state.nearbyBuildings.map(building => `<div class="row-item"><div><strong>${building.name} proche</strong><br><small>${building.distance_m}m - recettes/fonctions disponibles</small></div></div>`).join('')
-        : '<div class="row-item"><div><strong>Aucun batiment proche</strong><br><small>Rayon d interaction: 500m.</small></div></div>';
-    document.getElementById('city').innerHTML = (c.city
-        ? `<div class="row-item"><div><strong>${c.city.name}</strong><br><small>${c.city.level} - taxes ${c.city.tax_rate}%</small></div></div>`
-        : '<div class="row-item"><div><strong>Aucune ville</strong><br><small>Construisez une mairie pour fonder un camp.</small></div></div>') + nearby;
+    renderCityTab(c);
+}
+
+// ─── VILLE TAB ───────────────────────────────────────────────────────────────
+
+function renderCityTab(c) {
+    const el = document.getElementById('city');
+    if (!el) return;
+
+    let html = '<div class="p-2 d-grid gap-2">';
+
+    if (c.city) {
+        html += `<div class="guild-header">
+            <strong>${c.city.name}</strong>
+            <span class="rank-badge">${c.city.level}</span>
+            <div class="guild-meta">Taxes : ${c.city.tax_rate}%</div>
+        </div>`;
+    } else {
+        html += `<div class="guild-header" style="border-color:#4a3c20">
+            <strong style="color:var(--muted)">Aucune ville</strong>
+            <div class="guild-meta">Construisez une mairie pour fonder un camp.</div>
+        </div>`;
+    }
+
+    if (state.nearbyBuildings.length) {
+        html += `<div class="craft-section-title">Bâtiments proches</div>`;
+        html += state.nearbyBuildings.map(b => `
+            <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #252820;font-size:.82rem">
+                <span class="build-icon" style="width:28px;height:28px;font-size:.7rem">${buildingIcons[b.key] || 'B'}</span>
+                <div>
+                    <strong>${b.name}</strong>
+                    <small class="d-block text-muted">${b.distance_m}m</small>
+                </div>
+            </div>`).join('');
+    } else {
+        html += `<div style="font-size:.8rem;color:var(--muted)">Aucun bâtiment dans un rayon de 500m.</div>`;
+    }
+
+    html += '</div>';
+    el.innerHTML = html;
+}
+
+// ─── BARRE MORSURE ────────────────────────────────────────────────────────────
+
+function renderMorsureBar() {
+    const el = document.getElementById('morsureBar');
+    if (!el) return;
+
+    const m = state.lykhan?.morsure;
+    if (!m) {
+        el.classList.add('d-none');
+        return;
+    }
+
+    const resolvesAt = new Date(m.resolves_at);
+    const left = Math.max(0, resolvesAt - Date.now());
+    const h = Math.floor(left / 3_600_000);
+    const min = Math.floor((left % 3_600_000) / 60_000);
+
+    el.classList.remove('d-none');
+    document.getElementById('morsureCountdown').textContent =
+        `Résolution dans ${h}h ${min}m — mordu par ${m.bitten_by} — 80% mort / 20% éveil Lykhan`;
+}
+
+// ─── BARRE RACE PERSISTANTE ───────────────────────────────────────────────────
+
+function renderRaceStatusBar() {
+    const el = document.getElementById('raceStatusBar');
+    if (!el) return;
+
+    const r = state.race;
+    const l = state.lykhan;
+
+    if (!r) {
+        el.innerHTML = '<span class="text-muted" style="font-size:.75rem">Aucune race</span>';
+        return;
+    }
+
+    let parts = [];
+
+    // Race de base
+    const raceColor = { saigne: '#8b1a1a', obscur_ne: '#4a2080', lykhan: '#8b6914' }[r.key] ?? '#3b402f';
+    parts.push(`<span class="race-badge" style="border-color:${raceColor};color:${raceColor === '#3b402f' ? 'var(--muted)' : '#ddd'};background:${raceColor}22">${r.name}</span>`);
+
+    // Saigné : kill du jour
+    if (r.key === 'saigne') {
+        const killed = state.saigneStatus?.killed_today;
+        const pvLoss = state.saigneStatus?.pv_loss_pct ?? 0;
+        parts.push(killed
+            ? `<span class="race-badge" style="border-color:#6a1010;color:#d86060;background:#1a080855">Soif apaisée</span>`
+            : `<span class="race-badge" style="border-color:#dc3545;color:#ff6b6b;background:#2a050555">Soif active</span>`);
+        if (pvLoss > 0) {
+            parts.push(`<small style="color:#9e4444">−${pvLoss}% PV max</small>`);
+        }
+    }
+
+    // Lykhan
+    if (l?.has_gene) {
+        const night = l.is_night;
+        const nightIcon = night ? '🌙' : '☀️';
+        const typeLabels = { gris: 'Gris', blanc: 'Blanc', noir: 'Noir' };
+        const typeColors = { gris: '#6c757d', blanc: '#ced4da', noir: '#212529' };
+        const textColors = { gris: '#ccc', blanc: '#111', noir: '#aaa' };
+
+        if (l.is_lykhan && l.type) {
+            const col = typeColors[l.type] ?? '#6c757d';
+            const txt = textColors[l.type] ?? '#ccc';
+            const transformed = l.is_transformed;
+            parts.push(`<span class="race-badge ${transformed ? 'transformed' : ''}" style="border-color:${col};background:${col}22;color:${col}">${typeLabels[l.type] ?? l.type}${transformed ? ' ◆' : ''}</span>`);
+            if (transformed && l.bonus) {
+                parts.push(`<small style="color:#c8a24a">+${l.bonus.melee}% mélée &middot; +${l.bonus.hp}% PV</small>`);
+            }
+        } else if (l.pending_choice) {
+            parts.push(`<span class="race-badge" style="border-color:#c8a24a;color:#c8a24a;background:#2a200855">Éveil en cours</span>`);
+        } else {
+            parts.push(`<span class="race-badge" style="border-color:#3b402f;color:var(--muted);background:transparent">Gène latent</span>`);
+        }
+        parts.push(`<span>${nightIcon}</span>`);
+    }
+
+    el.innerHTML = parts.join('');
+}
+
+// ─── JOUEURS PROCHES (onglet inventaire) ──────────────────────────────────────
+
+function renderNearbyPlayers() {
+    const el = document.getElementById('nearbyPlayersPanel');
+    if (!el) return;
+
+    const players = state.nearbyCharacters?.filter(p => !p.is_self) ?? [];
+    if (!players.length) {
+        el.innerHTML = '';
+        return;
+    }
+
+    el.innerHTML = `
+        <div class="nearby-panel">
+            <div class="nearby-panel-title">Joueurs proches (${players.length})</div>
+            ${players.map(p => `
+                <div class="player-row">
+                    <span>
+                        <span class="player-dot"></span>
+                        <strong>${p.name}</strong>
+                        <span class="player-race ms-1">${p.race ?? ''}</span>
+                    </span>
+                    <span class="d-flex gap-1">
+                        <button class="btn btn-xs btn-outline-secondary" onclick="openTradeWithPlayer('${p.name}')">Echange</button>
+                        <button class="btn btn-xs btn-outline-danger" onclick="attackPlayer(${p.id})">Attaquer</button>
+                    </span>
+                </div>`).join('')}
+        </div>`;
+}
+
+async function attackPlayer(targetId) {
+    if (!confirm('Attaquer ce joueur ?')) return;
+    try {
+        const data = await api('attack', { method: 'POST', body: JSON.stringify({ target_id: targetId }) });
+        log(data.message ?? 'Attaque effectuée.');
+        if (data.bitten) log('Morsure transmise ! La fièvre commencera à agir...');
+    } catch (e) {
+        log(e.message);
+    }
+}
+
+function openTradeWithPlayer(name) {
+    openTradeFormWith(name);
 }
 
 // ─── LOOT AU SOL ─────────────────────────────────────────────────────────────
@@ -972,43 +1146,56 @@ function renderGroundLootPanel() {
         return;
     }
 
-    el.innerHTML = state.groundLoot.map(loot => {
-        const items = loot.items.map(i => `${i.item_name ?? i.item_key} ×${i.quantity}`).join(', ');
-        const owner = loot.owner_name ? ` (de ${loot.owner_name})` : '';
-        return `
-            <div class="row-item" style="border-left:3px solid #dc3545">
-                <div>
-                    <strong>Loot au sol${owner}</strong><br>
-                    <small>${items}</small>
-                </div>
-                <button class="btn btn-sm btn-outline-warning ms-auto" onclick="pickupGroundLoot(${loot.id})">Ramasser</button>
-            </div>`;
-    }).join('');
+    el.innerHTML = `<div class="nearby-panel-title mt-2">Loot au sol</div>` +
+        state.groundLoot.map(loot => {
+            const itemsHtml = loot.items.map(i => {
+                const isCarte = i.item_key === 'carte_identite';
+                return `<span class="loot-item-pill ${isCarte ? 'is-carte' : ''}">${i.item_name ?? i.item_key}${isCarte ? '' : ` ×${i.quantity}`}</span>`;
+            }).join('');
+            const owner = loot.owner_name ? `de <em>${loot.owner_name}</em>` : 'Origine inconnue';
+            return `
+                <div class="loot-card">
+                    <div class="loot-card-header">
+                        <strong>Butin — ${owner}</strong>
+                        <button class="btn btn-xs btn-outline-warning" onclick="pickupGroundLoot(${loot.id})">Ramasser</button>
+                    </div>
+                    <div class="loot-items">${itemsHtml}</div>
+                </div>`;
+        }).join('');
 }
 
 function renderDeathScreen() {
     const el = document.getElementById('deathScreen');
     if (!el) return;
 
-    const diedAt = state.diedAt ? new Date(state.diedAt) : null;
+    const diedAt    = state.diedAt ? new Date(state.diedAt) : null;
     const windowEnd = diedAt ? new Date(diedAt.getTime() + 72 * 3600 * 1000) : null;
     const timeLeft  = windowEnd ? Math.max(0, windowEnd - Date.now()) : 0;
-    const hoursLeft = Math.floor(timeLeft / 3600000);
-    const minsLeft  = Math.floor((timeLeft % 3600000) / 60000);
+    const hoursLeft = Math.floor(timeLeft / 3_600_000);
+    const minsLeft  = Math.floor((timeLeft % 3_600_000) / 60_000);
+    const secsLeft  = Math.floor((timeLeft % 60_000) / 1_000);
 
     el.style.display = 'flex';
     el.innerHTML = `
         <div class="death-box">
-            <h2 class="text-danger">⚔ Vous êtes mort</h2>
-            <p class="text-muted">Votre personnage <strong>${state.character?.name ?? ''}</strong> est mort.</p>
-            <p>Si quelqu'un trouve votre <strong>carte d'identité</strong> sur votre cadavre et réunit les conditions du rituel Obscurs-né, vous pouvez être ressuscité.</p>
-            <p class="text-warning">Fenêtre de résurrection : <strong>${hoursLeft}h ${minsLeft}m</strong></p>
-            <hr style="border-color:#555">
-            <p class="text-muted small">Si personne ne vous rez dans ce délai, votre compte sera libéré et vous pourrez créer un nouveau personnage.</p>
+            <div style="font-size:3rem;line-height:1;margin-bottom:.5rem">&#x2620;</div>
+            <h2>Vous êtes mort</h2>
+            <p style="color:#9a6060;margin:.5rem 0">${state.character?.name ?? ''} a rendu son dernier souffle.</p>
+            <div class="death-timer">${hoursLeft}h ${String(minsLeft).padStart(2,'0')}m ${String(secsLeft).padStart(2,'0')}s</div>
+            <p style="font-size:.82rem;color:#7a5050;margin:0 0 1rem">avant que la fenêtre de résurrection ne se referme</p>
+            <hr>
+            <p style="font-size:.82rem;color:#7a6060;line-height:1.5">
+                Votre <strong style="color:#b09ad8">carte d'identité</strong> gît sur votre cadavre.<br>
+                Si un joueur la récupère et réunit 4 participants autour d'un autel,<br>
+                le rituel <strong style="color:#9060c8">Obscurs-né</strong> peut vous ramener.
+            </p>
             <button class="btn btn-outline-danger btn-sm mt-2" onclick="confirmAbandon()">
-                Abandonner maintenant (irréversible)
+                Abandonner (irréversible)
             </button>
         </div>`;
+
+    // Mise à jour live du timer
+    setTimeout(() => { if (state.isDead) renderDeathScreen(); }, 1000);
 }
 
 async function confirmAbandon() {
@@ -1033,22 +1220,16 @@ function renderHeldCartesPanel() {
         return;
     }
 
-    el.innerHTML = `
-        <div class="row-item" style="border-left:3px solid #6f42c1">
-            <div class="w-100">
-                <strong>Cartes d'identité</strong>
-                ${state.heldCartes.map(c => `
-                    <div class="d-flex align-items-center gap-2 mt-1">
-                        <small class="text-muted flex-grow-1">
-                            📜 <strong>${c.dead_character_name}</strong>
-                            ${c.dead_character_race ? `(${c.dead_character_race})` : ''}
-                        </small>
-                        <button class="btn btn-xs btn-outline-warning" onclick="useCarteForRitual(${c.id})">
-                            Initier rituel
-                        </button>
-                    </div>`).join('')}
-            </div>
-        </div>`;
+    el.innerHTML = `<div class="nearby-panel-title mt-2">Cartes d'identité (${state.heldCartes.length})</div>` +
+        state.heldCartes.map(c => `
+            <div class="carte-card">
+                <span class="carte-icon">📜</span>
+                <div class="carte-info">
+                    <strong>${c.dead_character_name}</strong>
+                    <small>${c.dead_character_race ? c.dead_character_race + ' · ' : ''}Trouvée ${c.held_since ? 'le ' + new Date(c.held_since).toLocaleDateString() : ''}</small>
+                </div>
+                <button class="btn btn-xs btn-outline-warning" onclick="useCarteForRitual(${c.id})">Rituel</button>
+            </div>`).join('');
 }
 
 async function useCarteForRitual(carteId) {
@@ -1075,28 +1256,62 @@ async function pickupGroundLoot(lootId) {
 }
 
 function renderBuildMenu(recipes) {
-    document.getElementById('builds').innerHTML = `
+    const invMap = new Map((state.lastInventory || []).map(s => [s.key, s.quantity]));
+    const catOrder = {
+        Survie: ['campfire', 'chest', 'tent'],
+        Production: ['forge', 'sawmill', 'quarry', 'farm'],
+        Defense: ['wall', 'guard_tower', 'barracks'],
+        Ville: ['house', 'town_hall', 'market', 'warehouse'],
+    };
+
+    let html = `
         <section class="build-category">
-            <div class="build-category-title">Claim</div>
+            <div class="build-category-title">Territoire</div>
             <div class="build-card">
                 <span class="build-icon">CL</span>
-                <div><strong>Poser un claim</strong><small>Niveau 1 - 5x5 - un claim par joueur pour l instant</small></div>
-                <button class="btn btn-sm btn-warning" onclick="selectClaimPlan()">Placer</button>
+                <div class="build-card-info"><strong>Claim</strong><small>5×5 — 1 par joueur</small></div>
+                <button class="btn btn-xs btn-warning" onclick="selectClaimPlan()">Placer</button>
             </div>
-        </section>
-    `;
+        </section>`;
+
+    const placed = new Set();
+    Object.entries(catOrder).forEach(([cat, keys]) => {
+        const catRecipes = recipes.filter(r => keys.includes(r.result || r.key));
+        if (!catRecipes.length) return;
+        catRecipes.forEach(r => placed.add(r.key));
+        html += `<section class="build-category">
+            <div class="build-category-title">${cat}</div>
+            ${catRecipes.map(r => buildCardHtml(r, invMap)).join('')}
+        </section>`;
+    });
+
+    const other = recipes.filter(r => !placed.has(r.key));
+    if (other.length) {
+        html += `<section class="build-category">
+            <div class="build-category-title">Autre</div>
+            ${other.map(r => buildCardHtml(r, invMap)).join('')}
+        </section>`;
+    }
+
+    document.getElementById('builds').innerHTML = html;
 }
 
-function buildCardHtml(recipe) {
-    const ingredients = recipe.ingredients.map(i => `${i.item} x${i.quantity}`).join(', ');
+function buildCardHtml(recipe, invMap) {
+    const ingredients = recipe.ingredients.map(i => `${i.item} ×${i.quantity}`).join(', ');
     const size = buildingSizes[recipe.result] || { width: 1, height: 1 };
+    const allOk = invMap
+        ? recipe.ingredients.every(i => (invMap.get(i.key) ?? 0) >= i.quantity)
+        : false;
     return `
         <div class="build-card">
             <span class="build-icon">${buildingIcons[recipe.result] || 'B'}</span>
-            <div><strong>${recipe.name}</strong><small>${size.width}x${size.height} - ${ingredients} - ${recipe.seconds}s - niv. ${recipe.required_level}</small></div>
-            <button class="btn btn-sm btn-warning" onclick="selectBuildPlan('${recipe.key}')">Placer</button>
-        </div>
-    `;
+            <div class="build-card-info">
+                <strong>${recipe.name}</strong>
+                <small>${size.width}×${size.height} · niv. ${recipe.required_level} · ${recipe.seconds}s</small>
+                <small>${ingredients || '—'}</small>
+            </div>
+            <button class="btn btn-xs btn-warning" onclick="selectBuildPlan('${recipe.key}')">Placer</button>
+        </div>`;
 }
 
 function buildingCategory(key) {
@@ -1268,19 +1483,20 @@ function professionNodeHtml(category, profession, skillMap, recipeMap) {
     const progress = xpProgress(skill);
     const locked = profession.prerequisite && skill.level <= 1;
     const unlockedCount = (profession.unlocks || []).filter(unlock => skill.level >= unlock.level).length;
+    const totalUnlocks = (profession.unlocks || []).length;
     const payload = encodeURIComponent(JSON.stringify({ category: category.name, profession, skill, recipes: recipeMap.get(profession.key) || [] }));
+    const xpColor = skill.level >= 20 ? '#c8a24a' : skill.level >= 10 ? '#8aa15b' : '#4a7a3a';
 
     return `
         <button class="profession-node ${locked ? 'locked' : ''}" data-profession="${payload}" onclick="selectProfession(this)">
             <span class="profession-node-icon">${profession.sigil}</span>
             <span class="profession-node-main">
                 <span class="profession-node-title">${profession.name}</span>
-                <span class="profession-node-meta">Niv. ${skill.level} - ${skill.xp}/${skill.next_level_xp} XP</span>
-                <span class="profession-xp"><span style="width:${progress}%"></span></span>
+                <span class="profession-node-meta">Niv. ${skill.level} · ${skill.xp} / ${skill.next_level_xp} XP</span>
+                <span class="profession-xp"><span style="width:${progress}%;background:${xpColor}"></span></span>
             </span>
-            <span class="profession-node-unlocks">${unlockedCount}/${(profession.unlocks || []).length}</span>
-        </button>
-    `;
+            <span class="profession-node-unlocks" title="${unlockedCount}/${totalUnlocks} jalons">${unlockedCount}/${totalUnlocks}</span>
+        </button>`;
 }
 
 function xpProgress(skill) {
@@ -1316,36 +1532,37 @@ function selectProfession(button) {
             <span>${progress}%</span>
         </div>
         <span class="profession-xp detail"><span style="width:${progress}%"></span></span>
-        ${profession.prerequisite ? `<div class="condition-box">Condition: ${profession.prerequisite}</div>` : ''}
+        ${profession.prerequisite ? `<div class="condition-box">Prérequis : ${profession.prerequisite}</div>` : ''}
         <div class="detail-section">
-            <strong>Bonus actuels</strong>
-            ${bonuses.map(bonus => `<small>${bonus}</small>`).join('')}
+            <strong>Bonus actifs</strong>
+            ${bonuses.filter(b => !b.startsWith('+0%')).map(b => `<div style="font-size:.75rem;color:var(--muted);margin:2px 0">${b}</div>`).join('') || '<small>Aucun bonus encore.</small>'}
         </div>
         <div class="detail-section">
-            <strong>Role economique</strong>
-            <small>${profession.economic_role || 'Contribue a l economie locale.'}</small>
-        </div>
-        <div class="detail-section">
-            <strong>Debloque</strong>
-            ${unlocked.length ? unlocked.map(unlock => `<span class="unlock-pill unlocked">${unlock.label}</span>`).join('') : '<small>Aucun deblocage actif.</small>'}
-        </div>
-        <div class="detail-section">
-            <strong>Prochain niveau</strong>
-            ${nextUnlock ? `<span class="unlock-pill locked">Niv. ${nextUnlock.level} - ${nextUnlock.label}</span>` : '<small>Tous les jalons visibles sont debloques.</small>'}
+            <strong>Déblocages</strong>
+            <div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:4px">
+                ${(profession.unlocks || []).map(u => {
+                    const done = skill.level >= u.level;
+                    return `<span class="unlock-pill ${done ? 'unlocked' : 'locked'}">${u.level > 0 ? `Niv.${u.level} ` : ''}${u.label}</span>`;
+                }).join('') || '<small>Aucun.</small>'}
+            </div>
         </div>
         <div class="detail-section">
             <strong>Branches</strong>
-            <div class="branch-list">${(profession.branches || []).map(branch => `<span>${branch}</span>`).join('')}</div>
+            <div class="branch-list mt-1">${(profession.branches || []).map(b => `<span>${b}</span>`).join('') || '<small>—</small>'}</div>
         </div>
         <div class="detail-section">
-            <strong>Specialisations</strong>
-            <div class="specialization-grid">${(profession.specializations || []).map(spec => `<span>${spec.name || spec}<small>Niv. ${spec.required_level || 20}</small></span>`).join('')}</div>
+            <strong>Spécialisations</strong>
+            <div class="specialization-grid mt-1">${(profession.specializations || []).map(s => `<span>${s.name || s}<small style="display:block">Niv. ${s.required_level || 20}</small></span>`).join('') || '<small>—</small>'}</div>
         </div>
+        ${recipes.length ? `<div class="detail-section">
+            <strong>Recettes liées</strong>
+            <div style="display:flex;flex-direction:column;gap:2px;margin-top:4px">
+                ${recipes.slice(0, 8).map(r => `<span style="font-size:.72rem;color:var(--muted)">${r.name} <span style="color:#5a7030">· niv. ${r.required_level}</span></span>`).join('')}
+            </div>
+        </div>` : ''}
         <div class="detail-section">
-            <strong>Crafts lies</strong>
-            ${recipes.length ? recipes.slice(0, 8).map(recipe => `<small>${recipe.name} - niv. ${recipe.required_level}</small>`).join('') : '<small>Aucun craft direct pour le moment.</small>'}
-        </div>
-    `;
+            <small style="color:var(--muted)">${profession.economic_role || ''}</small>
+        </div>`;
 }
 
 function currentBonuses(level, profession) {
@@ -1369,18 +1586,82 @@ function renderList(id, rows, html) {
 }
 
 function recipeHtml(recipe, action) {
-    const ingredients = recipe.ingredients.map(i => `${i.item} x${i.quantity}`).join(', ');
+    // Fallback pour renderList générique (non utilisé pour craft)
+    const ingredients = recipe.ingredients.map(i => `${i.item} ×${i.quantity}`).join(', ');
     const reasons = [];
-    if (!recipe.profession_selected) reasons.push('metier non selectionne');
-    if (!recipe.level_available) reasons.push(`niveau ${recipe.required_level} requis`);
-    if (recipe.station_key && !recipe.station_available) reasons.push(`${recipe.station_key} proche requis`);
-    if (!recipe.ingredients_available) reasons.push('ressources manquantes');
-    const station = recipe.station_key ? ` - ${recipe.station_available ? 'batiment proche' : `requiert ${recipe.station_key} proche`}` : '';
-    const disabled = reasons.length ? 'disabled' : '';
+    if (!recipe.profession_selected) reasons.push('métier non sélectionné');
+    if (!recipe.level_available) reasons.push(`niv. ${recipe.required_level} requis`);
+    if (recipe.station_key && !recipe.station_available) reasons.push(recipe.station_key + ' requis');
+    const disabled = (reasons.length || !recipe.ingredients_available) ? 'disabled' : '';
     const button = action === 'craft'
         ? `<button class="btn btn-sm btn-warning" ${disabled} onclick="craft('${recipe.key}')">Craft</button>`
         : `<button class="btn btn-sm btn-warning" onclick="build('${recipe.key}')">Build</button>`;
-    return `<div><strong>${recipe.name}</strong><br><small>${recipe.profession || 'General'} - ${ingredients} - ${recipe.seconds}s - niv. ${recipe.required_level}${station}${reasons.length ? ` - bloque: ${reasons.join(', ')}` : ''}</small></div>${button}`;
+    return `<div><strong>${recipe.name}</strong><br><small>${ingredients} · ${recipe.seconds}s${reasons.length ? ' · ' + reasons.join(', ') : ''}</small></div>${button}`;
+}
+
+// ─── CRAFT PANEL ─────────────────────────────────────────────────────────────
+
+function renderCraftPanel(recipes) {
+    const el = document.getElementById('crafts');
+    if (!el) return;
+
+    if (!recipes.length) {
+        el.innerHTML = '<div class="p-3"><small class="text-muted">Aucune recette. Sélectionnez vos métiers d\'abord.</small></div>';
+        return;
+    }
+
+    const invMap = new Map((state.lastInventory || []).map(s => [s.key, s.quantity]));
+
+    // Grouper par métier
+    const groups = new Map();
+    recipes.forEach(r => {
+        const key = r.profession || 'Général';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(r);
+    });
+
+    let html = '<div class="p-2">';
+    groups.forEach((items, profName) => {
+        html += `<div class="craft-section">
+            <div class="craft-section-title">${profName}</div>
+            ${items.map(r => craftCardHtml(r, invMap)).join('')}
+        </div>`;
+    });
+    html += '</div>';
+    el.innerHTML = html;
+}
+
+function craftCardHtml(recipe, invMap) {
+    const reasons = [];
+    if (!recipe.profession_selected) reasons.push('métier non sélectionné');
+    if (!recipe.level_available) reasons.push(`niv. ${recipe.required_level} requis`);
+    if (recipe.station_key && !recipe.station_available) reasons.push(recipe.station_key + ' requis à proximité');
+    const blocked = reasons.length > 0;
+
+    const ingredientPills = recipe.ingredients.map(i => {
+        const have = invMap.get(i.key) ?? 0;
+        const ok = have >= i.quantity;
+        return `<span class="ingr-pill ${ok ? 'ok' : 'miss'}">${i.item} ×${i.quantity}</span>`;
+    }).join('') || '<span class="ingr-pill">—</span>';
+
+    const allIngrOk = recipe.ingredients.every(i => (invMap.get(i.key) ?? 0) >= i.quantity);
+    const canCraft = !blocked && allIngrOk;
+
+    const stationLabel = recipe.station_key
+        ? `<span class="${recipe.station_available ? 'recipe-station-ok' : 'recipe-station-req'}"> · ${recipe.station_available ? '✓' : '⚙'} ${recipe.station_key}</span>`
+        : '';
+
+    return `<div class="recipe-card ${blocked ? 'recipe-blocked' : ''}">
+        <div class="recipe-card-head">
+            <div>
+                <strong>${recipe.name}</strong>
+                <span class="recipe-meta">Niv. ${recipe.required_level} · ${recipe.seconds}s${stationLabel}</span>
+            </div>
+            <button class="btn btn-xs btn-warning flex-shrink-0" ${canCraft ? '' : 'disabled'} onclick="craft('${recipe.key}')">Craft</button>
+        </div>
+        <div class="recipe-ingredients">${ingredientPills}</div>
+        ${blocked ? `<div class="recipe-block-reason">${reasons.join(' · ')}</div>` : ''}
+    </div>`;
 }
 
 canvas.addEventListener('click', async event => {
@@ -2110,20 +2391,27 @@ function renderProperties(properties) {
     const el = document.getElementById('properties');
     if (!el) return;
 
-    if (!properties || properties.length === 0) {
-        el.innerHTML = '<div class="px-2 pt-2"><small class="text-muted">Vous ne possedez aucune parcelle.</small></div>';
+    if (!properties || !properties.length) {
+        el.innerHTML = '<div class="p-3"><small class="text-muted">Vous ne possédez aucune propriété.</small></div>';
         return;
     }
 
-    el.innerHTML = properties.map(p => `
-        <div class="row-item">
-            <div>
-                <strong>${p.name}</strong> <small>Niv.${p.level}</small>
-                <br><small>Durabilite ${p.durability}/${p.max_durability} - Stockage ${p.storage_kg}kg</small>
-                <br><small class="text-muted">${p.claim ? p.claim.name + ' ('+p.claim.x+', '+p.claim.y+')' : 'Hors claim'}</small>
-            </div>
-        </div>
-    `).join('');
+    el.innerHTML = '<div class="p-2 d-grid gap-2">' + properties.map(p => {
+        const durPct = Math.round((p.durability / Math.max(1, p.max_durability)) * 100);
+        const durColor = durPct > 60 ? '#c8a24a' : durPct > 30 ? '#c47a30' : '#c44444';
+        return `
+            <div class="property-card">
+                <div class="property-card-head">
+                    <span><strong>${p.name}</strong><span class="rank-badge">Niv. ${p.level}</span></span>
+                    <small class="text-muted">${p.storage_kg} kg</small>
+                </div>
+                <div class="property-dur"><div class="property-dur-fill" style="width:${durPct}%;background:linear-gradient(90deg,${durColor}88,${durColor})"></div></div>
+                <small class="text-muted d-block mt-1">
+                    ${p.claim ? p.claim.name : 'Hors claim'} &middot;
+                    Durabilité ${p.durability}/${p.max_durability}
+                </small>
+            </div>`;
+    }).join('') + '</div>';
 }
 
 // ============================================================
@@ -2162,20 +2450,20 @@ async function openMarketListings(buildingId) {
             return;
         }
 
-        el.innerHTML = listings.map(l => `
-            <div class="row-item">
-                <div>
-                    <strong>${l.item?.name || l.item_id}</strong> x${l.quantity}
-                    <br><small>${formatCopper(l.price_copper)} - ${l.seller?.name || '?'}</small>
+        el.innerHTML = '<div class="py-1">' + listings.map(l => {
+            const isMine = parseInt(l.seller_id) === parseInt(state.character?.id);
+            return `<div class="market-listing">
+                <div class="flex-grow-1 min-width-0">
+                    <strong>${l.item?.name || l.item_id}</strong>
+                    <small class="text-muted"> ×${l.quantity} · ${l.seller?.name || '?'}</small>
                 </div>
+                <span class="market-price">${formatCopper(l.price_copper)}</span>
                 <div class="d-flex gap-1">
-                    <button class="btn btn-sm btn-warning" onclick="buyMarketListing(${buildingId}, ${l.id})">Acheter</button>
-                    ${parseInt(l.seller_id) === parseInt(state.character?.id)
-                        ? `<button class="btn btn-sm btn-outline-danger" onclick="cancelMarketListing(${buildingId}, ${l.id})">Retirer</button>`
-                        : ''}
+                    ${!isMine ? `<button class="btn btn-xs btn-warning" onclick="buyMarketListing(${buildingId}, ${l.id})">Acheter</button>` : ''}
+                    ${isMine ? `<button class="btn btn-xs btn-outline-danger" onclick="cancelMarketListing(${buildingId}, ${l.id})">Retirer</button>` : ''}
                 </div>
-            </div>
-        `).join('');
+            </div>`;
+        }).join('') + '</div>';
     } catch (error) {
         el.innerHTML = `<small class="text-danger">${error.message}</small>`;
     }
@@ -2580,92 +2868,93 @@ function renderGuildMemberPanel(el, guild) {
     const isMaster = member?.is_master;
     const myGroupId = member?.group_id;
 
-    let html = `
-        <div class="row-item">
-            <div>
-                <strong>${guild.name}</strong>
-                <span class="badge bg-secondary ms-1">${guild.city_level}</span>
-                <br><small>Chef : ${guild.guild_master.name}</small>
-                <br><small>Ville : ${guild.city_name}</small>
-                <br><small>Rang : <strong>${rankLabel(member?.rank)}</strong></small>
-                ${member?.group_name ? `<br><small>Groupe : ${member.group_name}</small>` : '<br><small class="text-muted">Pas de groupe assigné</small>'}
+    // En-tête guilde
+    let html = `<div class="p-2 d-grid gap-2">
+        <div class="guild-header">
+            <strong>${guild.name}</strong>
+            <span class="rank-badge">${guild.city_level}</span>
+            <div class="guild-meta">
+                Chef : ${guild.guild_master.name}<br>
+                Ville : ${guild.city_name}<br>
+                Votre rang : <strong>${rankLabel(member?.rank)}</strong>
+                ${member?.group_name ? ` · Groupe : <strong>${member.group_name}</strong>` : ''}
             </div>
         </div>`;
 
     // Groupes
-    html += `<div class="row-item"><strong>Groupes (${guild.groups.length}/${guild.max_groups})</strong></div>`;
-    guild.groups.forEach(g => {
-        const isMyGroup = g.id === myGroupId;
-        html += `
-            <div class="row-item ${isMyGroup ? 'border-success' : ''}" style="${isMyGroup ? 'border-left:3px solid #22c55e' : ''}">
-                <div>
-                    <strong>${g.name}</strong> ${isMyGroup ? '<span class="badge bg-success">Mon groupe</span>' : ''}
-                    <br><small>Chef : ${g.leader ? g.leader.name : 'Aucun'} — ${g.members.length}/${g.max_size} membres</small>
-                    <div class="small mt-1">
-                        ${g.members.map(m => `
-                            <div class="d-flex justify-content-between align-items-center py-1">
-                                <span>${m.name} <span class="text-muted">(${rankLabel(m.rank)})</span></span>
-                                ${isMaster ? `
-                                    <div class="d-flex gap-1">
-                                        ${m.rank !== 'group_leader' ? `<button class="btn btn-xs btn-outline-info" onclick="setGroupLeader(${guild.id}, ${g.id}, ${m.id})">Chef</button>` : ''}
-                                        <button class="btn btn-xs btn-outline-secondary" onclick="removeMemberFromGroup(${guild.id}, ${g.id}, ${m.id})">-</button>
-                                        <button class="btn btn-xs btn-outline-danger" onclick="kickGuildMember(${guild.id}, ${m.id})">Kick</button>
-                                    </div>` : ''}
-                            </div>`).join('')}
+    if (guild.groups.length) {
+        html += `<div class="craft-section-title">Groupes (${guild.groups.length}/${guild.max_groups})</div>`;
+        guild.groups.forEach(g => {
+            const isMyGroup = g.id === myGroupId;
+            html += `<div class="guild-group-card" ${isMyGroup ? 'style="border-color:#3a6a30"' : ''}>
+                <div class="guild-group-head">
+                    <div>
+                        <strong>${g.name}</strong>
+                        ${isMyGroup ? '<span class="rank-badge leader">Mon groupe</span>' : ''}
+                        <span class="text-muted" style="font-size:.72rem"> · ${g.members.length}/${g.max_size}</span>
                     </div>
-                    ${isMaster ? `<div class="mt-2">
-                        <select id="assignSelect_${g.id}" class="form-select form-select-sm bg-secondary text-white border-secondary d-inline-block" style="width:auto">
-                            <option value="">-- Assigner membre --</option>
-                            ${guild.ungrouped_members.map(m => `<option value="${m.id}">${m.name}</option>`).join('')}
-                        </select>
-                        <button class="btn btn-sm btn-outline-success ms-1" onclick="assignMemberToGroup(${guild.id}, ${g.id}, '${g.id}')">Assigner</button>
-                    </div>` : ''}
+                    <small class="text-muted">Chef : ${g.leader ? g.leader.name : '—'}</small>
+                </div>
+                <div class="guild-group-body">
+                    ${g.members.map(m => `
+                        <div class="member-row">
+                            <span>${m.name}<span class="rank-badge ${m.rank === 'group_leader' ? 'leader' : ''}">${rankLabel(m.rank)}</span></span>
+                            ${isMaster ? `<div class="d-flex gap-1">
+                                ${m.rank !== 'group_leader' ? `<button class="btn btn-xs btn-outline-secondary" onclick="setGroupLeader(${guild.id}, ${g.id}, ${m.id})">Chef</button>` : ''}
+                                <button class="btn btn-xs btn-outline-secondary" onclick="removeMemberFromGroup(${guild.id}, ${g.id}, ${m.id})">−</button>
+                                <button class="btn btn-xs btn-outline-danger" onclick="kickGuildMember(${guild.id}, ${m.id})">Kick</button>
+                            </div>` : ''}
+                        </div>`).join('')}
+                    ${isMaster && guild.ungrouped_members.length ? `
+                        <div class="member-row">
+                            <select id="assignSelect_${g.id}" class="form-select form-select-sm bg-secondary text-white border-secondary flex-grow-1" style="max-width:160px">
+                                <option value="">— Assigner —</option>
+                                ${guild.ungrouped_members.map(m => `<option value="${m.id}">${m.name}</option>`).join('')}
+                            </select>
+                            <button class="btn btn-xs btn-outline-warning" onclick="assignMemberToGroup(${guild.id}, ${g.id}, '${g.id}')">Assigner</button>
+                        </div>` : ''}
                 </div>
             </div>`;
-    });
+        });
+    }
 
     // Membres sans groupe
     if (guild.ungrouped_members.length) {
-        html += `<div class="row-item"><strong>Membres sans groupe</strong></div>`;
-        guild.ungrouped_members.forEach(m => {
-            html += `
-                <div class="row-item">
-                    <div class="d-flex justify-content-between align-items-center w-100">
-                        <span>${m.name} <span class="text-muted">(${rankLabel(m.rank)})</span></span>
+        html += `<div class="craft-section-title mt-2">Sans groupe (${guild.ungrouped_members.length})</div>
+            <div class="guild-group-card"><div class="guild-group-body">
+                ${guild.ungrouped_members.map(m => `
+                    <div class="member-row">
+                        <span>${m.name}<span class="rank-badge">${rankLabel(m.rank)}</span></span>
                         ${isMaster ? `<button class="btn btn-xs btn-outline-danger" onclick="kickGuildMember(${guild.id}, ${m.id})">Kick</button>` : ''}
-                    </div>
-                </div>`;
-        });
+                    </div>`).join('')}
+            </div></div>`;
     }
 
-    // Demandes en attente (maire uniquement)
+    // Demandes
     if (isMaster && guild.pending_requests.length) {
-        html += `<div class="row-item"><strong>Demandes (${guild.pending_requests.length})</strong></div>`;
+        html += `<div class="craft-section-title mt-2">Demandes (${guild.pending_requests.length})</div>`;
         guild.pending_requests.forEach(r => {
-            html += `
-                <div class="row-item">
-                    <div class="d-flex justify-content-between align-items-center w-100">
-                        <span>${r.name}</span>
-                        <div class="d-flex gap-1">
-                            <button class="btn btn-sm btn-success" onclick="acceptGuildRequest(${guild.id}, ${r.id})">Accepter</button>
-                            <button class="btn btn-sm btn-outline-danger" onclick="refuseGuildRequest(${guild.id}, ${r.id})">Refuser</button>
-                        </div>
+            html += `<div class="guild-group-card"><div class="guild-group-body">
+                <div class="member-row">
+                    <span>${r.name}</span>
+                    <div class="d-flex gap-1">
+                        <button class="btn btn-xs btn-success" onclick="acceptGuildRequest(${guild.id}, ${r.id})">Accepter</button>
+                        <button class="btn btn-xs btn-outline-danger" onclick="refuseGuildRequest(${guild.id}, ${r.id})">Refuser</button>
                     </div>
-                </div>`;
+                </div>
+            </div></div>`;
         });
     }
 
-    // Créer un groupe (maire uniquement)
+    // Créer groupe (maire)
     if (isMaster) {
-        html += `
-            <div class="row-item">
-                <div class="input-group input-group-sm">
-                    <input type="text" id="newGroupName" class="form-control bg-secondary text-white border-secondary" placeholder="Nom du nouveau groupe...">
-                    <button class="btn btn-outline-warning" onclick="createGuildGroup(${guild.id})">Créer groupe</button>
-                </div>
-            </div>`;
+        html += `<div class="input-group input-group-sm mt-1">
+            <input type="text" id="newGroupName" class="form-control bg-secondary text-white border-secondary" placeholder="Nouveau groupe...">
+            <button class="btn btn-outline-warning" onclick="createGuildGroup(${guild.id})">Créer</button>
+        </div>`;
     }
 
+    html += '</div>';
     el.innerHTML = html;
 }
 
@@ -2972,46 +3261,71 @@ function lykhanStatusHtml() {
     if (!l?.has_gene) return '';
 
     const typeLabels = { gris: 'Lykhan Gris', blanc: 'Lykhan Blanc', noir: 'Lykhan Noir' };
-    const typeColors = { gris: '#adb5bd', blanc: '#f8f9fa', noir: '#343a40' };
     const nightIcon  = l.is_night ? '🌙' : '☀️';
 
-    let html = `<div class="row-item mt-2"><div class="w-100"><strong>Lykhan</strong> ${nightIcon}<br>`;
+    let html = `<div class="row-item mt-2" style="background:#12100a;border-color:#3a3010"><div class="w-100">`;
+    html += `<div class="d-flex align-items-center gap-2 mb-1"><strong>Lykhan</strong><span>${nightIcon}</span>`;
+    if (l.is_night) html += `<span style="font-size:.72rem;color:#4a6fa5">Cycle nuit actif</span>`;
+    html += `</div>`;
 
     if (!l.is_lykhan) {
-        html += `<small class="text-warning">Gène latent — s'éveillera lors de votre premier meurtre.</small>`;
+        if (l.pending_choice) {
+            html += `<div style="background:#1c1a0a;border:1px solid #8b6914;border-radius:5px;padding:8px;font-size:.82rem;color:#d8a040">
+                Votre premier meurtre a éveillé quelque chose en vous.<br>
+                <button class="btn btn-xs btn-warning mt-1" onclick="openLykhanChoiceModal()">Choisir votre nature</button>
+            </div>`;
+        } else {
+            html += `<small style="color:#6a5a30">Gène latent — s'éveillera lors de votre premier meurtre.</small>`;
+        }
     } else {
         const typeLabel = typeLabels[l.type] ?? l.type;
-        const color = typeColors[l.type] ?? '#fff';
-        html += `<span class="badge" style="background:${color};color:#111">${typeLabel}</span> `;
+        const typeBg = { gris: '#2a2a2a', blanc: '#2a2a35', noir: '#0a0a10' }[l.type] ?? '#1a1a1a';
+        const typeBorder = { gris: '#606060', blanc: '#8888aa', noir: '#303040' }[l.type] ?? '#444';
+
+        html += `<div style="background:${typeBg};border:1px solid ${typeBorder};border-radius:5px;padding:8px;margin-bottom:6px">`;
+        html += `<span style="font-weight:700;font-size:.9rem">${typeLabel}</span> `;
 
         if (l.is_transformed) {
             const bonus = l.bonus;
-            html += `<span class="badge bg-warning text-dark">Transformé</span>
-                <small class="d-block mt-1 text-warning">+${bonus?.melee ?? 0}% attaque mélée · +${bonus?.hp ?? 0}% PV</small>`;
-            html += `<button class="btn btn-xs btn-outline-secondary mt-1" onclick="lykhanAction('revert')">Revert</button>`;
+            html += `<span style="color:#c8a24a;font-size:.75rem;font-weight:700">◆ TRANSFORMÉ</span>
+                <div style="font-size:.78rem;color:#c8a24a;margin-top:4px">+${bonus?.melee ?? 0}% attaque mélée &middot; +${bonus?.hp ?? 0}% PV</div>
+                <button class="btn btn-xs btn-outline-secondary mt-1" onclick="lykhanAction('revert')">Revert</button>`;
         } else {
             html += `<button class="btn btn-xs btn-outline-warning mt-1" onclick="lykhanAction('transform')">Se transformer</button>`;
         }
 
         if (l.type === 'blanc' && l.blanc_hp_loss_pct > 0) {
-            html += `<br><small class="text-muted">Perte PV max (transformations) : <strong class="text-danger">-${l.blanc_hp_loss_pct}%</strong></small>`;
+            html += `<div style="margin-top:4px;font-size:.75rem;color:#7a7090">Perte PV max cumulée : <strong style="color:#e05050">−${l.blanc_hp_loss_pct}%</strong></div>`;
         }
 
         if (l.type === 'noir') {
-            const killClass = l.killed_this_night ? 'text-success' : 'text-danger';
-            const killMsg   = l.killed_this_night ? '✓ Vous avez chassé cette nuit.' : '⚠ Pas de kill cette nuit.';
-            html += `<br><small class="${killClass}">${killMsg}</small>`;
+            const killOk = l.killed_this_night;
+            html += `<div style="margin-top:4px;font-size:.75rem;color:${killOk ? '#5a9a44' : '#aa3333'}">${killOk ? '✓ Chasse effectuée cette nuit' : '⚠ Pas de kill cette nuit'}</div>`;
             if (l.no_kill_streak > 0) {
-                html += `<br><small class="text-muted">Nuits sans chasse : <strong class="text-danger">${l.no_kill_streak} / 3</strong></small>`;
+                html += `<div style="font-size:.75rem;color:#8a4a4a">Nuits sans chasse : <strong>${l.no_kill_streak} / 3</strong></div>`;
             }
             if (l.day_debuff) {
-                html += `<br><small class="text-danger">⚡ Débuff diurne actif (-20% stats)</small>`;
+                html += `<div style="font-size:.75rem;color:#cc4444">⚡ Débuff diurne −20% stats</div>`;
             }
         }
 
         if (l.type === 'gris' && l.is_night) {
-            html += `<br><small class="text-muted">${l.is_transformed ? 'Forcé cette nuit.' : 'Pas forcé cette nuit (50% aléatoire).'}</small>`;
+            html += `<div style="margin-top:4px;font-size:.75rem;color:#6a6a6a">${l.is_transformed ? 'Transformation forcée cette nuit.' : 'Non forcé cette nuit (50% déterministe).'}</div>`;
         }
+
+        html += `</div>`;
+    }
+
+    // Morsure reçue (visible dans stats aussi)
+    if (l.morsure) {
+        const m = l.morsure;
+        const left = Math.max(0, new Date(m.resolves_at) - Date.now());
+        const h = Math.floor(left / 3_600_000);
+        const min = Math.floor((left % 3_600_000) / 60_000);
+        html += `<div style="background:#1a0808;border:1px solid #8b1a1a;border-radius:5px;padding:8px;font-size:.78rem;color:#d06060">
+            🩸 Mordu par <strong>${m.bitten_by}</strong><br>
+            Résolution dans <strong>${h}h ${min}m</strong> — 80% mort · 20% éveil Lykhan
+        </div>`;
     }
 
     html += '</div></div>';
