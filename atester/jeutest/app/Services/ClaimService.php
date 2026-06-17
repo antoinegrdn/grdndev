@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\Claim;
+use App\Models\ClaimInventory;
 use App\Models\GameCharacter;
+use App\Models\GuildMember;
 use App\Models\Item;
 use App\Models\Recipe;
 use Illuminate\Support\Facades\DB;
@@ -67,10 +69,12 @@ class ClaimService
     public function build(GameCharacter $character, Claim $claim, string $recipeKey): Claim
     {
         if ((int) $claim->owner_id !== (int) $character->user_id) {
-            throw new RuntimeException('Claim non autorise.');
+            throw new RuntimeException('Seul le chef du claim peut lancer une construction.');
         }
 
-        return DB::transaction(function () use ($character, $claim, $recipeKey) {
+        $this->assertInClaim($character, $claim);
+
+        return DB::transaction(function () use ($claim, $recipeKey) {
             $recipe = Recipe::with(['ingredients.item'])->where('key', $recipeKey)->where('type', 'building')->firstOrFail();
             $key = $recipe->result_building_key;
             $definition = BuildingService::DEFINITIONS[$key] ?? null;
@@ -79,22 +83,45 @@ class ClaimService
                 throw new RuntimeException('Batiment invalide.');
             }
 
+            // Le premier coffre peut être construit sans matériaux du coffre
+            $isFirstChest = $key === 'chest' && ! $claim->hasChest();
+
+            if (! $isFirstChest) {
+                if (! $claim->hasChest()) {
+                    throw new RuntimeException('Construisez d\'abord un coffre de chantier dans le claim.');
+                }
+
+                foreach ($recipe->ingredients as $ingredient) {
+                    $available = ClaimInventory::where('claim_id', $claim->id)
+                        ->where('item_id', $ingredient->item->id)
+                        ->sum('quantity');
+                    if ($available < $ingredient->quantity) {
+                        throw new RuntimeException("Ressource manquante dans le coffre : {$ingredient->item->name} ({$available}/{$ingredient->quantity}).");
+                    }
+                }
+
+                foreach ($recipe->ingredients as $ingredient) {
+                    $remaining = $ingredient->quantity;
+                    $stacks = ClaimInventory::where('claim_id', $claim->id)
+                        ->where('item_id', $ingredient->item->id)
+                        ->orderByDesc('quality')
+                        ->lockForUpdate()
+                        ->get();
+                    foreach ($stacks as $stack) {
+                        $take = min($remaining, $stack->quantity);
+                        $stack->quantity -= $take;
+                        $remaining -= $take;
+                        $stack->quantity > 0 ? $stack->save() : $stack->delete();
+                        if ($remaining <= 0) break;
+                    }
+                }
+            }
+
             $used = $this->usedArea($claim);
             $area = $definition['width'] * $definition['height'];
             $capacity = $claim->width_tiles * $claim->height_tiles;
             if ($used + $area > $capacity) {
                 throw new RuntimeException('Capacite du claim insuffisante.');
-            }
-
-            $inventory = app(InventoryService::class);
-            foreach ($recipe->ingredients as $ingredient) {
-                if (! $inventory->has($character, $ingredient->item, $ingredient->quantity)) {
-                    throw new RuntimeException("Ressource manquante: {$ingredient->item->name}.");
-                }
-            }
-
-            foreach ($recipe->ingredients as $ingredient) {
-                $inventory->remove($character, $ingredient->item, $ingredient->quantity);
             }
 
             $claim->buildings()->create([
@@ -112,6 +139,89 @@ class ClaimService
         });
     }
 
+    public function depositToChest(GameCharacter $character, Claim $claim, string $itemKey, int $quantity): void
+    {
+        if (! $claim->hasChest()) {
+            throw new RuntimeException('Aucun coffre de chantier dans ce claim. Le chef doit d\'abord en construire un.');
+        }
+
+        $this->assertInClaim($character, $claim);
+        $this->assertGuildMemberOrOwner($character, $claim);
+
+        $item = Item::where('key', $itemKey)->firstOrFail();
+        $inv  = app(InventoryService::class);
+
+        if (! $inv->has($character, $item, $quantity)) {
+            throw new RuntimeException("Vous n'avez pas assez de {$item->name}.");
+        }
+
+        DB::transaction(function () use ($character, $claim, $item, $quantity, $inv) {
+            $inv->remove($character, $item, $quantity);
+
+            $stack = ClaimInventory::firstOrNew([
+                'claim_id' => $claim->id,
+                'item_id'  => $item->id,
+                'quality'  => 1,
+            ]);
+            $stack->quantity = ($stack->quantity ?? 0) + $quantity;
+            $stack->save();
+        });
+    }
+
+    public function chestSummary(Claim $claim): array
+    {
+        return $claim->inventory()
+            ->with('item')
+            ->get()
+            ->map(fn ($stack) => [
+                'item'     => $stack->item->name,
+                'key'      => $stack->item->key,
+                'quantity' => $stack->quantity,
+                'quality'  => $stack->quality,
+                'weight'   => $stack->item->weight,
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function assertInClaim(GameCharacter $character, Claim $claim): void
+    {
+        $px = (float) ($character->precise_x ?? $character->x);
+        $py = (float) ($character->precise_y ?? $character->y);
+
+        if (
+            $px < (float) $claim->x || $px > (float) $claim->x + (float) $claim->width_tiles ||
+            $py < (float) $claim->y || $py > (float) $claim->y + (float) $claim->height_tiles
+        ) {
+            throw new RuntimeException('Vous devez être dans le claim pour effectuer cette action.');
+        }
+    }
+
+    private function assertGuildMemberOrOwner(GameCharacter $character, Claim $claim): void
+    {
+        if ((int) $claim->owner_id === (int) $character->user_id) {
+            return;
+        }
+
+        $ownerChar = GameCharacter::where('user_id', $claim->owner_id)->whereNull('died_at')->first();
+        if (! $ownerChar) {
+            throw new RuntimeException('Le propriétaire du claim est introuvable.');
+        }
+
+        $claimGuildId = GuildMember::where('character_id', $ownerChar->id)->value('guild_id');
+        if (! $claimGuildId) {
+            throw new RuntimeException('Ce claim n\'est pas affilié à une guilde.');
+        }
+
+        $isMember = GuildMember::where('character_id', $character->id)
+            ->where('guild_id', $claimGuildId)
+            ->exists();
+
+        if (! $isMember) {
+            throw new RuntimeException('Vous devez être membre de la guilde de ce claim pour déposer des matériaux.');
+        }
+    }
+
     public function usedArea(Claim $claim): int
     {
         return (int) $claim->buildings->sum(fn ($building) => $building->width_tiles * $building->height_tiles);
@@ -122,29 +232,32 @@ class ClaimService
         $claim->loadMissing(['owner', 'buildings']);
         $capacity = $claim->width_tiles * $claim->height_tiles;
         $used = $this->usedArea($claim);
+        $hasChest = $claim->hasChest();
 
         return [
-            'id' => $claim->id,
-            'owned' => (int) $claim->owner_id === $viewerId,
-            'owner_id' => $claim->owner_id,
-            'owner' => $claim->owner?->name ?? 'Joueur',
-            'name' => $claim->name,
-            'level' => $claim->level,
-            'x' => (float) $claim->x,
-            'y' => (float) $claim->y,
+            'id'          => $claim->id,
+            'owned'       => (int) $claim->owner_id === $viewerId,
+            'owner_id'    => $claim->owner_id,
+            'owner'       => $claim->owner?->name ?? 'Joueur',
+            'name'        => $claim->name,
+            'level'       => $claim->level,
+            'x'           => (float) $claim->x,
+            'y'           => (float) $claim->y,
             'width_tiles' => $claim->width_tiles,
-            'height_tiles' => $claim->height_tiles,
-            'used_area' => $used,
-            'capacity' => $capacity,
-            'buildings' => $claim->buildings->map(fn ($building) => [
-                'id' => $building->id,
+            'height_tiles'=> $claim->height_tiles,
+            'used_area'   => $used,
+            'capacity'    => $capacity,
+            'has_chest'   => $hasChest,
+            'chest'       => $hasChest ? $this->chestSummary($claim) : [],
+            'buildings'   => $claim->buildings->map(fn ($building) => [
+                'id'            => $building->id,
                 'building_type' => $building->building_type,
-                'name' => $building->name,
-                'level' => $building->level,
-                'width_tiles' => $building->width_tiles,
-                'height_tiles' => $building->height_tiles,
-                'durability' => $building->durability,
-                'max_durability' => $building->max_durability,
+                'name'          => $building->name,
+                'level'         => $building->level,
+                'width_tiles'   => $building->width_tiles,
+                'height_tiles'  => $building->height_tiles,
+                'durability'    => $building->durability,
+                'max_durability'=> $building->max_durability,
                 'storage_slots' => $building->storage_slots,
             ])->values(),
         ];

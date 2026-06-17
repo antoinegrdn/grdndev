@@ -92,6 +92,7 @@
             </div>
             <div class="claim-capacity"><div id="claimCapacityBar"></div></div>
             <div id="claimBuildings" class="claim-building-grid"></div>
+            <div id="claimChestSection" class="px-1 py-2" style="border-top:1px solid #2a2a2a;margin-top:6px"></div>
             <button class="btn btn-sm btn-warning mt-2" onclick="toggleClaimBuildList()">Construire</button>
             <div id="claimBuildList" class="claim-build-list d-none"></div>
         </div>

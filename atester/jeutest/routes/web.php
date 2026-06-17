@@ -35,6 +35,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/claims', [GameApiController::class, 'placeClaim']);
         Route::get('/claims/{claim}', [GameApiController::class, 'claim']);
         Route::post('/claims/{claim}/build', [GameApiController::class, 'buildClaim']);
+        Route::get('/claims/{claim}/chest', [GameApiController::class, 'claimChest']);
+        Route::post('/claims/{claim}/chest/deposit', [GameApiController::class, 'claimChestDeposit']);
         Route::post('/mine', [GameApiController::class, 'mine']);
         Route::post('/gather', [GameApiController::class, 'gather']);
         Route::post('/craft', [GameApiController::class, 'craft']);

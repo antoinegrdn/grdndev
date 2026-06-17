@@ -364,6 +364,34 @@ class GameApiController extends Controller
         }
     }
 
+    public function claimChest(Request $request, Claim $claim): JsonResponse
+    {
+        $svc = app(ClaimService::class);
+        return response()->json([
+            'has_chest' => $claim->hasChest(),
+            'chest'     => $claim->hasChest() ? $svc->chestSummary($claim) : [],
+        ]);
+    }
+
+    public function claimChestDeposit(Request $request, Claim $claim): JsonResponse
+    {
+        $data      = $request->validate([
+            'item_key' => 'required|string',
+            'quantity' => 'required|integer|min:1',
+        ]);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+
+        try {
+            app(ClaimService::class)->depositToChest($character, $claim, $data['item_key'], $data['quantity']);
+            return response()->json([
+                'message' => "{$data['quantity']}× déposé dans le coffre.",
+                'chest'   => app(ClaimService::class)->chestSummary($claim),
+            ]);
+        } catch (Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+    }
+
     public function building(Request $request, Building $building): JsonResponse
     {
         $character = app(CharacterService::class)->firstOrCreateFor($request->user());

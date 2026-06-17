@@ -19,4 +19,14 @@ class Claim extends Model
     {
         return $this->hasMany(ClaimBuilding::class);
     }
+
+    public function inventory(): HasMany
+    {
+        return $this->hasMany(ClaimInventory::class);
+    }
+
+    public function hasChest(): bool
+    {
+        return $this->buildings()->where('building_type', 'chest')->exists();
+    }
 }
