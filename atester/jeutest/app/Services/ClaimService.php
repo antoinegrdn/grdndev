@@ -197,6 +197,19 @@ class ClaimService
         }
     }
 
+    public function isGuildMemberOf(int $characterId, Claim $claim): bool
+    {
+        $ownerChar = GameCharacter::where('user_id', $claim->owner_id)->whereNull('died_at')->first();
+        if (! $ownerChar) return false;
+
+        $claimGuildId = GuildMember::where('character_id', $ownerChar->id)->value('guild_id');
+        if (! $claimGuildId) return false;
+
+        return GuildMember::where('character_id', $characterId)
+            ->where('guild_id', $claimGuildId)
+            ->exists();
+    }
+
     private function assertGuildMemberOrOwner(GameCharacter $character, Claim $claim): void
     {
         if ((int) $claim->owner_id === (int) $character->user_id) {
@@ -227,17 +240,23 @@ class ClaimService
         return (int) $claim->buildings->sum(fn ($building) => $building->width_tiles * $building->height_tiles);
     }
 
-    public function payload(Claim $claim, int $viewerId): array
+    public function payload(Claim $claim, int $viewerUserId, ?int $viewerCharacterId = null): array
     {
         $claim->loadMissing(['owner', 'buildings']);
         $capacity = $claim->width_tiles * $claim->height_tiles;
         $used = $this->usedArea($claim);
         $hasChest = $claim->hasChest();
+        $isOwner = (int) $claim->owner_id === $viewerUserId;
+        $isGuildMember = ! $isOwner && $viewerCharacterId
+            ? $this->isGuildMemberOf($viewerCharacterId, $claim)
+            : false;
 
         return [
-            'id'          => $claim->id,
-            'owned'       => (int) $claim->owner_id === $viewerId,
-            'owner_id'    => $claim->owner_id,
+            'id'              => $claim->id,
+            'owned'           => $isOwner,
+            'is_guild_member' => $isGuildMember,
+            'viewer_role'     => $isOwner ? 'chief' : ($isGuildMember ? 'member' : 'visitor'),
+            'owner_id'        => $claim->owner_id,
             'owner'       => $claim->owner?->name ?? 'Joueur',
             'name'        => $claim->name,
             'level'       => $claim->level,

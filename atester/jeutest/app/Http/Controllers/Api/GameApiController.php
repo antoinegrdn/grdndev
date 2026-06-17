@@ -146,7 +146,7 @@ class GameApiController extends Controller
                 ->whereBetween('x', [$character->x - 40, $character->x + 40])
                 ->whereBetween('y', [$character->y - 40, $character->y + 40])
                 ->get()
-                ->map(fn (Claim $claim) => app(ClaimService::class)->payload($claim, $request->user()->id)),
+                ->map(fn (Claim $claim) => app(ClaimService::class)->payload($claim, $request->user()->id, app(CharacterService::class)->firstOrCreateFor($request->user())->id)),
             'nearby_zones'       => app(ZoneService::class)->nearbyFor($character),
             'wallet_copper'      => app(MarketService::class)->totalCopper($character),
             'nearby_characters'  => $this->nearbyCharacters($character, $positionX, $positionY),
@@ -310,7 +310,7 @@ class GameApiController extends Controller
                     });
             })
             ->get()
-            ->map(fn (Claim $claim) => app(ClaimService::class)->payload($claim, $request->user()->id));
+            ->map(fn (Claim $claim) => app(ClaimService::class)->payload($claim, $request->user()->id, app(CharacterService::class)->firstOrCreateFor($request->user())->id));
 
         $regions = $world->regionsNear($character->x, $character->y, $radius)
             ->map(fn ($region) => [
@@ -336,7 +336,7 @@ class GameApiController extends Controller
                 (float) $data['y']
             );
 
-            return response()->json(['claim' => app(ClaimService::class)->payload($claim, $request->user()->id)]);
+            return response()->json(['claim' => app(ClaimService::class)->payload($claim, $request->user()->id, app(CharacterService::class)->firstOrCreateFor($request->user())->id)]);
         } catch (Throwable $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -344,7 +344,7 @@ class GameApiController extends Controller
 
     public function claim(Request $request, Claim $claim): JsonResponse
     {
-        return response()->json(['claim' => app(ClaimService::class)->payload($claim, $request->user()->id)]);
+        return response()->json(['claim' => app(ClaimService::class)->payload($claim, $request->user()->id, app(CharacterService::class)->firstOrCreateFor($request->user())->id)]);
     }
 
     public function buildClaim(Request $request, Claim $claim): JsonResponse
@@ -358,7 +358,7 @@ class GameApiController extends Controller
                 $data['recipe']
             );
 
-            return response()->json(['claim' => app(ClaimService::class)->payload($claim, $request->user()->id)]);
+            return response()->json(['claim' => app(ClaimService::class)->payload($claim, $request->user()->id, app(CharacterService::class)->firstOrCreateFor($request->user())->id)]);
         } catch (Throwable $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

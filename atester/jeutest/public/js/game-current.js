@@ -2229,7 +2229,9 @@ function renderClaimPanel(claim) {
     const panel = document.getElementById('claimPanel');
     panel.classList.remove('d-none');
     document.getElementById('claimName').textContent = claim.name;
-    document.getElementById('claimMeta').textContent = `Niv.${claim.level} · ${claim.width_tiles}×${claim.height_tiles} · ${claim.owner}`;
+
+    const roleLabel = { chief: '👑 Chef', member: '⚔️ Membre', visitor: '👁 Visiteur' }[claim.viewer_role] || '';
+    document.getElementById('claimMeta').textContent = `Niv.${claim.level} · ${claim.width_tiles}×${claim.height_tiles} · ${claim.owner} · ${roleLabel}`;
     document.getElementById('claimCapacityBar').style.width = `${Math.min(100, (claim.used_area / Math.max(1, claim.capacity)) * 100)}%`;
 
     // Bâtiments construits
@@ -2237,31 +2239,46 @@ function renderClaimPanel(claim) {
         ? claim.buildings.map(b => `<div class="claim-building-card">${b.name}<br><small>N${b.level} · ${b.width_tiles}×${b.height_tiles}</small></div>`).join('')
         : '<small style="color:var(--muted)">Aucun bâtiment construit.</small>';
 
-    // Coffre de chantier
-    const chestEl = document.getElementById('claimChestSection');
-    if (chestEl) {
-        if (!claim.has_chest) {
-            chestEl.innerHTML = claim.owned
-                ? `<div style="color:var(--muted);font-size:.8rem;padding:6px 0">⚠️ Construisez d'abord un <strong>Coffre</strong> via le bouton ci-dessous pour activer le stockage de chantier.</div>`
-                : `<div style="color:var(--muted);font-size:.8rem;padding:6px 0">Aucun coffre de chantier.</div>`;
-        } else {
-            const chestItems = claim.chest || [];
-            const chestHtml = chestItems.length
-                ? chestItems.map(it => `<div class="ingr-pill ok">${it.item} ×${it.quantity}</div>`).join('')
-                : `<span style="color:var(--muted);font-size:.75rem">Coffre vide</span>`;
+    // Zone coffre + build — rendu selon le rôle
+    const role = claim.viewer_role; // 'chief' | 'member' | 'visitor'
+    renderClaimChestSection(claim, role);
+    renderClaimBuildSection(claim, role);
+}
 
-            // Formulaire de dépôt (membres de guilde + chef)
+function renderClaimChestSection(claim, role) {
+    const el = document.getElementById('claimChestSection');
+    if (!el) return;
+
+    let html = '<div style="border-top:1px solid #2a2a2a;margin-top:8px;padding-top:8px">';
+
+    if (!claim.has_chest) {
+        if (role === 'chief') {
+            html += `<div style="color:#a89060;font-size:.8rem">
+                ⚠️ Pas encore de coffre de chantier.<br>
+                <small>Construisez un <strong>Coffre</strong> (gratuit, sans matériaux) pour débloquer les autres constructions.</small>
+            </div>`;
+        } else {
+            html += `<div style="color:var(--muted);font-size:.8rem">Aucun coffre de chantier dans ce claim.</div>`;
+        }
+    } else {
+        const chestItems = claim.chest || [];
+        const itemsHtml = chestItems.length
+            ? chestItems.map(it => `<div class="ingr-pill ok">${it.item} ×${it.quantity}</div>`).join('')
+            : `<span style="color:var(--muted);font-size:.75rem">Coffre vide</span>`;
+
+        html += `<div style="font-size:.78rem;font-weight:600;color:#a89060;margin-bottom:6px">🪵 Coffre de chantier</div>
+                 <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px">${itemsHtml}</div>`;
+
+        // Formulaire de dépôt : chef + membres de guilde
+        if (role === 'chief' || role === 'member') {
             const invOptions = (state.lastInventory || [])
                 .filter(s => s.type === 'resource')
-                .map(s => `<option value="${s.key}" data-qty="${s.quantity}">${s.item} ×${s.quantity}</option>`)
+                .map(s => `<option value="${s.key}">${s.item} ×${s.quantity}</option>`)
                 .join('');
 
-            chestEl.innerHTML = `
-                <div style="font-size:.78rem;font-weight:600;color:#a89060;margin-bottom:4px">🪵 Coffre de chantier</div>
-                <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px">${chestHtml}</div>
-                ${invOptions ? `
-                <div style="display:flex;gap:4px;align-items:center">
-                    <select id="chestDepositItem" style="flex:1;background:#1a1a1a;color:#ccc;border:1px solid #333;border-radius:3px;padding:2px 4px;font-size:.75rem">
+            if (invOptions) {
+                html += `<div style="display:flex;gap:4px;align-items:center">
+                    <select id="chestDepositItem" style="flex:1;background:#1a1a1a;color:#ccc;border:1px solid #333;border-radius:3px;padding:2px 5px;font-size:.75rem">
                         ${invOptions}
                     </select>
                     <input type="number" id="chestDepositQty" min="1" value="1"
@@ -2270,55 +2287,70 @@ function renderClaimPanel(claim) {
                             style="padding:2px 8px;font-size:.75rem;background:#1a2a10;border:1px solid #3a6020;color:#8ac060;border-radius:3px;cursor:pointer">
                         Déposer
                     </button>
-                </div>` : `<div style="font-size:.75rem;color:var(--muted)">Aucune ressource à déposer.</div>`}
-            `;
+                </div>`;
+            } else {
+                html += `<div style="font-size:.75rem;color:var(--muted)">Pas de ressources dans votre inventaire à déposer.</div>`;
+            }
         }
     }
 
-    renderClaimBuildList(claim);
+    html += '</div>';
+    el.innerHTML = html;
 }
 
-function renderClaimBuildList(claim) {
-    const recipes = state.recipes.filter(recipe => recipe.type === 'building');
-    const chest   = claim.chest || [];
+function renderClaimBuildSection(claim, role) {
+    const el = document.getElementById('claimBuildSection');
+    if (!el) return;
+
+    // Seul le chef voit la section construction
+    if (role !== 'chief') { el.innerHTML = ''; return; }
+
+    const recipes  = state.recipes.filter(r => r.type === 'building');
+    const chest    = claim.chest || [];
     const chestMap = new Map(chest.map(it => [it.key, it.quantity]));
 
-    // Chef = seul à voir les boutons de build
-    const isChief = claim.owned;
-
-    document.getElementById('claimBuildList').innerHTML = recipes.map(recipe => {
+    let listHtml = recipes.map(recipe => {
         const isFirstChest = recipe.result === 'chest' && !claim.has_chest;
-
-        // Vérif matériaux dans le coffre (ou gratuit pour premier coffre)
         let canBuild = isFirstChest;
         let ingrHtml = '';
-        if (!isFirstChest) {
+
+        if (isFirstChest) {
+            ingrHtml = `<span class="ingr-pill ok">Gratuit — premier coffre</span>`;
+            canBuild = true;
+        } else if (!claim.has_chest) {
+            ingrHtml = `<span class="ingr-pill miss">Coffre requis</span>`;
+            canBuild = false;
+        } else {
             canBuild = recipe.ingredients.every(i => (chestMap.get(i.key) ?? 0) >= i.quantity);
             ingrHtml = recipe.ingredients.map(i => {
                 const have = chestMap.get(i.key) ?? 0;
                 const ok   = have >= i.quantity;
                 return `<span class="ingr-pill ${ok ? 'ok' : 'miss'}">${i.item} ${have}/${i.quantity}</span>`;
             }).join('');
-        } else {
-            ingrHtml = `<span class="ingr-pill ok">Gratuit (premier coffre)</span>`;
         }
 
         const size = buildingSizes[recipe.result] || { width: 1, height: 1 };
-        const buildBtn = isChief
-            ? `<button class="btn btn-sm btn-warning" ${canBuild ? '' : 'disabled'} onclick="buildInClaim(${claim.id}, '${recipe.key}')">Construire</button>`
-            : '';
-
         return `
             <div class="row-item">
                 <div style="flex:1">
                     <strong>${recipe.name}</strong>
-                    <small class="d-block text-muted">${size.width}×${size.height} tuiles</small>
+                    <small class="d-block" style="color:var(--muted)">${size.width}×${size.height} tuiles</small>
                     <div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:4px">${ingrHtml}</div>
                 </div>
-                ${buildBtn}
-            </div>
-        `;
+                <button class="btn btn-sm btn-warning" ${canBuild ? '' : 'disabled'}
+                        onclick="buildInClaim(${claim.id}, '${recipe.key}')">
+                    Construire
+                </button>
+            </div>`;
     }).join('');
+
+    el.innerHTML = `
+        <div style="border-top:1px solid #2a2a2a;margin-top:8px;padding-top:6px">
+            <button class="btn btn-sm btn-outline-warning w-100 mb-2" onclick="toggleClaimBuildList()">
+                ⚒️ Construire dans le claim ▾
+            </button>
+            <div id="claimBuildList" class="claim-build-list d-none">${listHtml}</div>
+        </div>`;
 }
 
 function toggleClaimBuildList() {
