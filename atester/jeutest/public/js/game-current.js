@@ -254,6 +254,7 @@ async function refreshAll() {
     state.computedStats = data.computed_stats || null;
     state.race          = data.race || null;
     state.needsSetup    = data.needs_setup || false;
+    state.skills        = data.skills || [];
 
     if (state.needsSetup) {
         openRaceModal();
@@ -948,7 +949,7 @@ function renderPanels(data) {
     if (hbf) hbf.style.width = hpPct + '%';
     if (ebf) ebf.style.width = endPct + '%';
 
-    renderZoneFeedback(state.nearbyZones, data.skills || []);
+    renderZoneFeedback(state.nearbyZones, state.skills);
     renderMorsureBar();
     renderRaceStatusBar();
     renderNearbyPlayers();
@@ -975,16 +976,28 @@ function renderPanels(data) {
     renderGroundLootPanel();
     renderHeldCartesPanel();
     if (state.isDead) { renderDeathScreen(); return; }
-    renderProfessionTree(data.skills, data.recipes, state.professionTree);
+    renderActiveTab();
+}
 
-    const selectedKeys = new Set(state.professionSelection.selected || []);
-    const craftRecipes = data.recipes.filter(r => r.type === 'craft' && (!r.profession_key || selectedKeys.has(r.profession_key)));
-    renderCraftPanel(craftRecipes);
+function isTabActive(paneId) {
+    return document.getElementById(paneId)?.classList.contains('active');
+}
 
-    const buildRecipes = data.recipes.filter(r => r.type === 'building');
-    renderBuildMenu(buildRecipes);
-
-    renderCityTab(c);
+function renderActiveTab() {
+    if (isTabActive('skillsTab')) {
+        renderProfessionTree(state.skills, state.recipes, state.professionTree);
+    }
+    if (isTabActive('craftTab')) {
+        const selectedKeys = new Set(state.professionSelection.selected || []);
+        const craftRecipes = state.recipes.filter(r => r.type === 'craft' && (!r.profession_key || selectedKeys.has(r.profession_key)));
+        renderCraftPanel(craftRecipes);
+    }
+    if (isTabActive('buildTab')) {
+        renderBuildMenu(state.recipes.filter(r => r.type === 'building'));
+    }
+    if (isTabActive('cityTab')) {
+        renderCityTab(state.character);
+    }
 }
 
 // ─── VILLE TAB ───────────────────────────────────────────────────────────────
@@ -3556,6 +3569,11 @@ async function saveCombatConfig() {
         log(e.message);
     }
 }
+
+// Re-render du bon onglet quand on switch (sans re-fetcher l'état)
+document.querySelectorAll('#gameTabs button[data-bs-toggle="tab"]').forEach(btn => {
+    btn.addEventListener('shown.bs.tab', () => renderActiveTab());
+});
 
 setInterval(draw, 250);
 setInterval(refreshAll, 10000);
