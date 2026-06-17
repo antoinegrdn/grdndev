@@ -1399,7 +1399,7 @@ function renderProfessionSelection(tree, recipes) {
     document.getElementById('skills').innerHTML = `
         <div class="profession-board">
             <div class="profession-tree">
-                <div class="placement-hint">Metiers selectionnes: <strong id="professionPickCount">${state.professionDraft.size}</strong> / ${state.professionSelection.max}</div>
+                <div class="placement-hint">Métier sélectionné : <strong id="professionPickCount">${state.professionDraft.size}</strong> / ${state.professionSelection.max} — <small>Ce choix est permanent.</small></div>
                 ${tree.map(category => `
                     <section class="profession-category open">
                         <button class="profession-category-head" onclick="toggleProfessionCategory(this)">
@@ -1413,10 +1413,10 @@ function renderProfessionSelection(tree, recipes) {
                 `).join('')}
             </div>
             <aside class="profession-detail">
-                <span class="detail-kicker">Choix des metiers</span>
-                <strong>Selectionnez 3 metiers principaux</strong>
-                <small>Seuls ces metiers pourront progresser et debloquer leurs recettes.</small>
-                <button class="btn btn-sm btn-warning mt-3" onclick="validateProfessionSelection()">Valider mes metiers</button>
+                <span class="detail-kicker">Choix du métier</span>
+                <strong>Sélectionnez 1 métier principal</strong>
+                <small>Ce choix est définitif. Votre personnage ne pourra progresser que dans ce métier.</small>
+                <button class="btn btn-sm btn-warning mt-3" onclick="validateProfessionSelection()">Valider mon métier</button>
             </aside>
         </div>
     `;
@@ -1440,17 +1440,17 @@ function selectionProfessionHtml(category, profession, recipes) {
 function toggleProfessionPick(key) {
     if (state.professionDraft.has(key)) {
         state.professionDraft.delete(key);
-    } else if (state.professionDraft.size < state.professionSelection.max) {
-        state.professionDraft.add(key);
     } else {
-        log('Maximum 3 metiers.');
+        // max=1 : on remplace la sélection précédente
+        state.professionDraft.clear();
+        state.professionDraft.add(key);
     }
     renderProfessionTree([], state.recipes, state.professionTree);
 }
 
 async function validateProfessionSelection() {
     if (state.professionDraft.size !== state.professionSelection.max) {
-        log('Selectionnez exactement 3 metiers.');
+        log(`Sélectionnez exactement ${state.professionSelection.max} métier.`);
         return;
     }
 

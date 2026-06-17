@@ -10,7 +10,7 @@ use RuntimeException;
 
 class ProfessionSelectionService
 {
-    public const MAX_SELECTED = 3;
+    public const MAX_SELECTED = 1;
 
     public const SELECTABLE_KEYS = [
         'miner', 'lumberjack', 'hunter', 'fisher', 'herbalist',
@@ -24,7 +24,7 @@ class ProfessionSelectionService
         $keys = array_values(array_unique($keys));
 
         if (count($keys) !== self::MAX_SELECTED) {
-            throw new RuntimeException('Vous devez selectionner exactement 3 metiers.');
+            throw new RuntimeException('Vous devez sélectionner exactement 1 métier.');
         }
 
         $invalid = array_diff($keys, self::SELECTABLE_KEYS);
