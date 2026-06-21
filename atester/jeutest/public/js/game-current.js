@@ -2142,14 +2142,15 @@ function renderResourceAvailability(tile) {
         html += `<div class="mt-2"><strong>Ressources disponibles ici :</strong><br>${buttons}</div>`;
     }
 
-    // Boutons de recherche minérale — pierre exclue (récolte normale)
-    if (!state.miningAction) {
+    // Boutons de recherche minérale — réservés au métier Mineur
+    const isMiner = state.professionSelection?.selected?.includes('miner');
+    if (!state.miningAction && isMiner) {
         const MINERALS = ['copper', 'coal', 'iron', 'silver', 'gold'];
         const LABELS   = { copper: 'Cuivre', coal: 'Charbon', iron: 'Fer', silver: 'Argent', gold: 'Or' };
         const searchBtns = MINERALS.map(m =>
             `<button class="btn btn-sm btn-outline-secondary ms-1 mt-1" onclick="searchMineral('${m}')">Chercher ${LABELS[m]} (1h)</button>`
         ).join('');
-        html += `<div class="mt-2"><strong>⛏ Recherche de gisement (Mineur) :</strong><br>${searchBtns}</div>`;
+        html += `<div class="mt-2"><strong>⛏ Recherche de gisement :</strong><br>${searchBtns}</div>`;
     }
 
     if (!html) {
