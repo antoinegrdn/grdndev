@@ -163,7 +163,6 @@ class DeathService
                     'character_id' => $character->id,
                     'item_id'      => $itemId,
                     'quantity'     => $entry['quantity'],
-                    'quality'      => $entry['quality'] ?? 1,
                 ]);
             }
 
@@ -211,7 +210,6 @@ class DeathService
             'item_key'  => $inv->item->key,
             'item_name' => $inv->item->name,
             'quantity'  => $inv->quantity,
-            'quality'   => $inv->quality ?? 1,
         ])->prepend($carteEntry)->values()->all();
 
         GroundLoot::create([

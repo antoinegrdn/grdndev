@@ -5,12 +5,20 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Building;
 use App\Models\Claim;
+use App\Models\ClaimParcel;
 use App\Models\GameCharacter;
 use App\Models\MapTile;
 use App\Models\Movement;
 use App\Models\Profession;
 use App\Models\Recipe;
 use App\Models\Trade;
+use App\Models\Army;
+use App\Models\MilitaryGroup;
+use App\Models\MilitaryInvitation;
+use App\Models\Prisoner;
+use App\Services\ArmyService;
+use App\Services\CombatService;
+use App\Services\PrisonerService;
 use App\Services\BuildingService;
 use App\Services\BuildingStorageService;
 use App\Services\CharacterService;
@@ -73,8 +81,21 @@ class GameApiController extends Controller
         return response()->json([
             'character' => $character,
             'movement' => Movement::where('character_id', $character->id)->whereNull('completed_at')->latest()->first(),
-            'mining_action' => $activeMining,
-            'mining_result' => $completedMining?->result,
+            'mining_action'       => $activeMining ? [
+                'id'                   => $activeMining->id,
+                'type'                 => $activeMining->type,
+                'started_at'           => $activeMining->started_at?->toISOString(),
+                'ends_at'              => $activeMining->ends_at?->toISOString(),
+                'zone'                 => $activeMining->zone ? [
+                    'resource_type'     => $activeMining->zone->resource_type,
+                    'quantite_restante' => $activeMining->zone->quantite_restante,
+                    'quantite_totale'   => $activeMining->zone->quantite_totale,
+                ] : null,
+                'search_resource_type' => $activeMining->search_resource_type,
+            ] : null,
+            'mining_result'       => $completedMining?->result,
+            'mining_message'      => $completedMining?->result_message,
+            'nearby_mining_zones' => app(MiningService::class)->nearbyZones($character),
             'gathering_action' => $activeGathering,
             'gathering_result' => $gatheringResult,
             'nearby_buildings' => $nearbyBuildings->map(fn (Building $building) => [
@@ -94,7 +115,10 @@ class GameApiController extends Controller
                 'biome' => $currentBiome['key'],
                 'biome_label' => $currentBiome['label'],
                 'quality' => $currentTile->resource_quality,
-                'resources' => $mapResources->resourcesAt($positionX, $positionY, $currentTile),
+                'resources' => collect($mapResources->resourcesAt($positionX, $positionY, $currentTile))
+                    ->filter(fn ($r) => $r['profession_key'] === null || ! $professionSelectionLocked || $selectedProfessionKeys->contains($r['profession_key']))
+                    ->values()
+                    ->all(),
             ],
             'inventory' => $character->inventory->map(fn ($stack) => [
                 'id' => $stack->id,
@@ -102,7 +126,6 @@ class GameApiController extends Controller
                 'key' => $stack->item->key,
                 'type' => $stack->item->type,
                 'quantity' => $stack->quantity,
-                'quality' => $stack->quality,
                 'durability' => $stack->durability,
                 'weight' => $stack->item->weight,
             ]),
@@ -151,6 +174,7 @@ class GameApiController extends Controller
             'wallet_copper'      => app(MarketService::class)->totalCopper($character),
             'nearby_characters'  => $this->nearbyCharacters($character, $positionX, $positionY),
             'guild'              => $this->guildPayload($character),
+            'military'           => $this->militaryPayload($character),
             'needs_setup'        => $character->race_id === null,
             'stats'              => $character->race_id ? app(StatService::class)->getStats($character) : null,
             'computed_stats'     => $character->race_id ? app(StatService::class)->computedValues($character) : null,
@@ -263,41 +287,26 @@ class GameApiController extends Controller
         $mapResources = app(MapColorResourceService::class);
         $world->ensureChunk($character->x, $character->y, $radius);
 
-        $tiles = MapTile::with(['nodes.resource', 'resourceNodes'])
+        $tiles = MapTile::with(['nodes.resource'])
             ->whereBetween('x', [$character->x - $radius, $character->x + $radius])
             ->whereBetween('y', [$character->y - $radius, $character->y + $radius])
             ->get()
             ->map(function (MapTile $tile) use ($world, $mapResources) {
                 $world->ensureNodesFor($tile);
-                $world->ensureMiningNodesFor($tile);
-                $profile = $world->geologyProfile($tile);
                 $biome = $mapResources->biomeFor($tile->x + 0.5, $tile->y + 0.5, $tile);
-                $freshTile = $tile->fresh(['nodes.resource', 'resourceNodes']);
 
                 return [
-                    'x' => $tile->x,
-                    'y' => $tile->y,
-                    'terrain' => $tile->terrain,
-                    'biome' => $biome['key'],
-                    'biome_label' => $biome['label'],
-                    'walkable' => $world->isWalkable($tile->x + 0.5, $tile->y + 0.5),
-                    'quality' => $tile->resource_quality,
-                    'difficulty' => $tile->difficulty,
-                    'road' => $tile->has_road,
-                    'geology_profile' => $profile['name'],
-                    'resources' => $mapResources->resourcesForTile($tile),
-                    'mining_nodes' => $freshTile->resourceNodes->map(fn ($node) => [
-                        'id' => $node->id,
-                        'resource_type' => $node->resource_type,
-                        'type' => $node->type ?? $node->resource_type,
-                        'x' => (float) ($node->x ?? ($tile->x + 0.5)),
-                        'y' => (float) ($node->y ?? ($tile->y + 0.5)),
-                        'radius' => (float) ($node->radius ?? 0.45),
-                        'quality' => $node->quality,
-                        'reserve_remaining' => $node->reserve_remaining,
-                        'reserve_total' => $node->reserve_total,
-                        'rarity' => $node->rarity,
-                    ])->values(),
+                    'x'            => $tile->x,
+                    'y'            => $tile->y,
+                    'terrain'      => $tile->terrain,
+                    'biome'        => $biome['key'],
+                    'biome_label'  => $biome['label'],
+                    'walkable'     => $world->isWalkable($tile->x + 0.5, $tile->y + 0.5),
+                    'quality'      => $tile->resource_quality,
+                    'difficulty'   => $tile->difficulty,
+                    'road'         => $tile->has_road,
+                    'resources'    => $mapResources->resourcesForTile($tile),
+                    'mining_nodes' => [], // Les zones de minage sont globales, voir nearby_mining_zones dans state()
                 ];
             });
 
@@ -392,6 +401,269 @@ class GameApiController extends Controller
         }
     }
 
+    public function claimCreateParcel(Request $request, Claim $claim): JsonResponse
+    {
+        $data      = $request->validate(['type' => 'required|string']);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+
+        try {
+            $parcel = app(ClaimService::class)->createParcel($character, $claim, $data['type']);
+            return response()->json(['claim' => app(ClaimService::class)->payload($claim->fresh(), $request->user()->id, $character->id)]);
+        } catch (Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+    }
+
+    public function claimAssignParcel(Request $request, Claim $claim, ClaimParcel $parcel): JsonResponse
+    {
+        $data      = $request->validate(['character_name' => 'required|string']);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+
+        try {
+            app(ClaimService::class)->assignParcel($character, $parcel, $data['character_name']);
+            return response()->json(['claim' => app(ClaimService::class)->payload($claim->fresh(), $request->user()->id, $character->id)]);
+        } catch (Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+    }
+
+    public function claimRevokeParcel(Request $request, Claim $claim, ClaimParcel $parcel): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+
+        try {
+            app(ClaimService::class)->revokeParcel($character, $parcel);
+            return response()->json(['claim' => app(ClaimService::class)->payload($claim->fresh(), $request->user()->id, $character->id)]);
+        } catch (Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+    }
+
+    // ── Armées ────────────────────────────────────────────────────────────
+
+    public function createArmy(Request $request): JsonResponse
+    {
+        $data = $request->validate(['name' => 'required|string|max:60']);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        try {
+            $army = app(ArmyService::class)->createArmy($character, $data['name']);
+            return response()->json(['army' => app(ArmyService::class)->armyPayload($army, $character)]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function inviteToArmy(Request $request, Army $army): JsonResponse
+    {
+        $data = $request->validate(['character_name' => 'required|string']);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        $target = GameCharacter::where('name', $data['character_name'])->whereNull('died_at')->first();
+        if (! $target) return response()->json(['error' => 'Personnage introuvable.'], 422);
+        try {
+            app(ArmyService::class)->inviteToArmy($character, $target, $army);
+            return response()->json(['ok' => true]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function leaveArmy(Request $request, Army $army): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        try {
+            app(ArmyService::class)->leaveArmy($character);
+            return response()->json(['ok' => true]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function promoteToOfficer(Request $request, Army $army): JsonResponse
+    {
+        $data = $request->validate(['character_name' => 'required|string']);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        $target = GameCharacter::where('name', $data['character_name'])->whereNull('died_at')->first();
+        if (! $target) return response()->json(['error' => 'Personnage introuvable.'], 422);
+        try {
+            app(ArmyService::class)->promoteToOfficer($character, $target, $army);
+            return response()->json(['ok' => true]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function transferCommand(Request $request, Army $army): JsonResponse
+    {
+        $data = $request->validate(['character_name' => 'required|string']);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        $target = GameCharacter::where('name', $data['character_name'])->whereNull('died_at')->first();
+        if (! $target) return response()->json(['error' => 'Personnage introuvable.'], 422);
+        try {
+            app(ArmyService::class)->transferCommand($character, $target, $army);
+            return response()->json(['ok' => true]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    // ── Groupes militaires ────────────────────────────────────────────────
+
+    public function createMilitaryGroup(Request $request): JsonResponse
+    {
+        $data = $request->validate(['name' => 'required|string|max:60', 'army_id' => 'nullable|integer']);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        try {
+            $group = app(ArmyService::class)->createGroup($character, $data['name'], $data['army_id'] ?? null);
+            return response()->json(['group' => app(ArmyService::class)->groupPayload($group, $character)]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function inviteToGroup(Request $request, MilitaryGroup $group): JsonResponse
+    {
+        $data = $request->validate(['character_name' => 'required|string']);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        $target = GameCharacter::where('name', $data['character_name'])->whereNull('died_at')->first();
+        if (! $target) return response()->json(['error' => 'Personnage introuvable.'], 422);
+        try {
+            app(ArmyService::class)->inviteToGroup($character, $target, $group);
+            return response()->json(['ok' => true]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function leaveMilitaryGroup(Request $request, MilitaryGroup $group): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        try {
+            app(ArmyService::class)->leaveGroup($character);
+            return response()->json(['ok' => true]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function toggleFollowLeader(Request $request, MilitaryGroup $group): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        try {
+            $following = app(ArmyService::class)->toggleFollow($character, $group);
+            return response()->json(['ok' => true, 'following' => $following]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function orderGroupMove(Request $request, MilitaryGroup $group): JsonResponse
+    {
+        $data = $request->validate(['x' => 'required|numeric', 'y' => 'required|numeric']);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+
+        if ((int) $group->leader_character_id !== (int) $character->id) {
+            return response()->json(['error' => 'Seul le chef du groupe peut ordonner un déplacement.'], 422);
+        }
+
+        $group->loadMissing('members.character');
+        $moved = [];
+        $errors = [];
+
+        foreach ($group->members as $member) {
+            $memberChar = $member->character;
+            if (! $memberChar || ! $member->follow_leader) continue;
+            try {
+                app(MovementService::class)->start($memberChar, (float) $data['x'], (float) $data['y']);
+                $moved[] = $memberChar->name;
+            } catch (Throwable $e) {
+                $errors[] = "{$memberChar->name}: {$e->getMessage()}";
+            }
+        }
+
+        return response()->json(['moved' => $moved, 'errors' => $errors]);
+    }
+
+    // ── Invitations militaires ─────────────────────────────────────────────
+
+    public function militaryInvitations(Request $request): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        $invitations = app(ArmyService::class)->pendingInvitations($character);
+        return response()->json(['invitations' => $invitations->map(fn ($inv) => [
+            'id'           => $inv->id,
+            'type'         => $inv->type,
+            'target_id'    => $inv->target_id,
+            'invited_by'   => $inv->invitedBy?->name,
+            'created_at'   => $inv->created_at?->toISOString(),
+        ])->values()]);
+    }
+
+    public function acceptMilitaryInvitation(Request $request, MilitaryInvitation $invitation): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        try {
+            app(ArmyService::class)->acceptInvitation($character, $invitation);
+            return response()->json(['ok' => true]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function declineMilitaryInvitation(Request $request, MilitaryInvitation $invitation): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        try {
+            app(ArmyService::class)->declineInvitation($character, $invitation);
+            return response()->json(['ok' => true]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    // ── Combat ─────────────────────────────────────────────────────────────
+
+    public function observeGroup(Request $request, MilitaryGroup $group): JsonResponse
+    {
+        return response()->json(['observation' => app(CombatService::class)->observe($group)]);
+    }
+
+    public function engageGroup(Request $request, MilitaryGroup $group): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        $myGroup = app(ArmyService::class)->groupMemberOf($character)?->group;
+        if (! $myGroup) return response()->json(['error' => 'Vous n\'êtes pas dans un groupe militaire.'], 422);
+        try {
+            $result = app(CombatService::class)->engage($character, $myGroup, $group, 'engage');
+            return response()->json(['result' => $result]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function ambushGroup(Request $request, MilitaryGroup $group): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        $myGroup = app(ArmyService::class)->groupMemberOf($character)?->group;
+        if (! $myGroup) return response()->json(['error' => 'Vous n\'êtes pas dans un groupe militaire.'], 422);
+        try {
+            $result = app(CombatService::class)->ambush($character, $myGroup, $group);
+            return response()->json(['result' => $result]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function interceptGroup(Request $request, MilitaryGroup $group): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        $myGroup = app(ArmyService::class)->groupMemberOf($character)?->group;
+        if (! $myGroup) return response()->json(['error' => 'Vous n\'êtes pas dans un groupe militaire.'], 422);
+        try {
+            $result = app(CombatService::class)->intercept($character, $myGroup, $group);
+            return response()->json(['result' => $result]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    // ── Prisonniers ────────────────────────────────────────────────────────
+
+    public function prisonerStatus(Request $request): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        return response()->json(app(PrisonerService::class)->prisonerStatusPayload($character));
+    }
+
+    public function releasePrisoner(Request $request, Prisoner $prisoner): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        try {
+            app(PrisonerService::class)->release($character, $prisoner);
+            return response()->json(['ok' => true]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
+    public function lootPrisoner(Request $request, Prisoner $prisoner): JsonResponse
+    {
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        try {
+            $looted = app(PrisonerService::class)->lootEquipment($character, $prisoner);
+            return response()->json(['ok' => true, 'looted' => $looted]);
+        } catch (Throwable $e) { return response()->json(['error' => $e->getMessage()], 422); }
+    }
+
     public function building(Request $request, Building $building): JsonResponse
     {
         $character = app(CharacterService::class)->firstOrCreateFor($request->user());
@@ -409,7 +681,6 @@ class GameApiController extends Controller
                 'item' => $stack->item->name,
                 'key' => $stack->item->key,
                 'quantity' => $stack->quantity,
-                'quality' => $stack->quality,
                 'durability' => $stack->durability,
             ])->values(),
         ]);
@@ -437,7 +708,6 @@ class GameApiController extends Controller
                     'item' => $stack->item->name,
                     'key' => $stack->item->key,
                     'quantity' => $stack->quantity,
-                    'quality' => $stack->quality,
                     'durability' => $stack->durability,
                 ])->values(),
             ]);
@@ -476,10 +746,23 @@ class GameApiController extends Controller
         }
     }
 
+    public function stopMovement(Request $request): JsonResponse
+    {
+        try {
+            app(MovementService::class)->stop(
+                app(CharacterService::class)->firstOrCreateFor($request->user())
+            );
+
+            return response()->json(['ok' => true]);
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
     public function selectProfessions(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'professions' => ['required', 'array', 'size:3'],
+            'professions' => ['required', 'array', 'size:1'],
             'professions.*' => ['required', 'string'],
         ]);
 
@@ -495,17 +778,23 @@ class GameApiController extends Controller
 
     public function mine(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'x' => ['required', 'numeric'],
-            'y' => ['required', 'numeric'],
-        ]);
-
+        $data = $request->validate(['zone_id' => ['required', 'integer']]);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
         try {
-            return response()->json(['mining_action' => app(MiningService::class)->start(
-                app(CharacterService::class)->firstOrCreateFor($request->user()),
-                (float) $data['x'],
-                (float) $data['y']
-            )]);
+            $action = app(MiningService::class)->mine($character, (int) $data['zone_id']);
+            return response()->json(['mining_action' => $action]);
+        } catch (Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function mineSearch(Request $request): JsonResponse
+    {
+        $data = $request->validate(['resource_type' => ['required', 'string']]);
+        $character = app(CharacterService::class)->firstOrCreateFor($request->user());
+        try {
+            $action = app(MiningService::class)->search($character, $data['resource_type']);
+            return response()->json(['mining_action' => $action]);
         } catch (Throwable $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -688,6 +977,47 @@ class GameApiController extends Controller
         })->values()->all();
     }
 
+    private function militaryPayload(GameCharacter $character): array
+    {
+        $armySvc         = app(ArmyService::class);
+        $armyMembership  = $armySvc->armyMemberOf($character);
+        $groupMembership = $armySvc->groupMemberOf($character);
+        $group           = $groupMembership?->group;
+
+        $activeCombat = null;
+        if ($group) {
+            $log = \App\Models\CombatLog::where('status', 'active')
+                ->where(fn ($q) => $q
+                    ->where('attacker_group_id', $group->id)
+                    ->orWhere('defender_group_id', $group->id)
+                )
+                ->with(['attackerGroup', 'defenderGroup'])
+                ->latest()
+                ->first();
+
+            if ($log) {
+                $activeCombat = [
+                    'id'            => $log->id,
+                    'attacker'      => $log->attackerGroup?->name,
+                    'defender'      => $log->defenderGroup?->name,
+                    'round'         => $log->round_count,
+                    'next_round_at' => $log->next_round_at?->toISOString(),
+                    'action_type'   => $log->action_type,
+                ];
+            }
+        }
+
+        return [
+            'army'          => $armyMembership
+                ? $armySvc->armyPayload($armyMembership->army->load(['members.character', 'groups.members.character', 'groups.leader']), $character)
+                : null,
+            'group'         => $group
+                ? $armySvc->groupPayload($group->load(['members.character', 'leader']), $character)
+                : null,
+            'active_combat' => $activeCombat,
+        ];
+    }
+
     private function guildPayload(GameCharacter $character): ?array
     {
         $member = GuildMember::with(['guild.city', 'group'])
@@ -744,7 +1074,6 @@ class GameApiController extends Controller
             'width_tiles' => (int) ($building->width_tiles ?? 1),
             'height_tiles' => (int) ($building->height_tiles ?? 1),
             'level' => $building->level,
-            'quality' => $building->quality ?? 1,
             'durability' => $building->durability,
             'storage_capacity' => $building->storage_capacity,
             'storage_slots' => $building->storage_slots ?? 0,

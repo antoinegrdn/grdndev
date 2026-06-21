@@ -6,6 +6,9 @@ use App\Models\GameCharacter;
 use App\Models\Item;
 use App\Models\MiningAction;
 use App\Models\Recipe;
+use App\Services\GatheringService;
+use App\Services\MovementService;
+use App\Services\StatService;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -13,14 +16,14 @@ class CraftingService
 {
     public function craft(GameCharacter $character, string $recipeKey): array
     {
+        app(MovementService::class)->stopIfActive($character);
+        $character = $character->fresh();
         app(MiningService::class)->completeReadyActions($character);
 
         if (MiningAction::where('user_id', $character->user_id)->where('completed', false)->exists()) {
             throw new RuntimeException('Vous etes occupe a miner.');
         }
-        if (app(GatheringService::class)->activeFor($character)) {
-            throw new RuntimeException('Vous etes occupe a recolter.');
-        }
+        app(GatheringService::class)->cancelIfActive($character);
 
         return DB::transaction(function () use ($character, $recipeKey) {
             $recipe = Recipe::with(['ingredients.item', 'resultItem', 'profession'])->where('key', $recipeKey)->firstOrFail();
@@ -66,14 +69,11 @@ class CraftingService
                 throw new RuntimeException('Cette recette produit une construction, utilisez l’onglet construction.');
             }
 
-            $level = $recipe->profession ? $progression->level($character, $recipe->profession->key) : 1;
-            $quality = max(1, min(100, $recipe->resultItem->base_quality + $level + ((abs(crc32($recipeKey.now()->format('YmdH'))) % 7) - 3)));
-            $inventory->add($character, $recipe->resultItem, $recipe->result_quantity, $quality, $recipe->resultItem->durability);
+            $inventory->add($character, $recipe->resultItem, $recipe->result_quantity, $recipe->resultItem->durability);
 
             $result = [
                 'item'     => $recipe->resultItem->name,
                 'quantity' => $recipe->result_quantity,
-                'quality'  => $quality,
             ];
 
             // Secondary output (ex: peau lors du dépeçage)
@@ -82,7 +82,7 @@ class CraftingService
                 $secondary = $meta['secondary_output'];
                 $secondaryItem = Item::where('key', $secondary['item_key'])->first();
                 if ($secondaryItem) {
-                    $inventory->add($character, $secondaryItem, $secondary['quantity'], $quality, $secondaryItem->durability);
+                    $inventory->add($character, $secondaryItem, $secondary['quantity'], $secondaryItem->durability);
                     $result['secondary'] = ['item' => $secondaryItem->name, 'quantity' => $secondary['quantity']];
                 }
             }
@@ -90,6 +90,8 @@ class CraftingService
             if ($recipe->profession) {
                 $progression->addXp($character, $recipe->profession->key, 14 + $recipe->craft_seconds);
             }
+
+            app(StatService::class)->addXp($character, 'intelligence', 40);
 
             return $result;
         });

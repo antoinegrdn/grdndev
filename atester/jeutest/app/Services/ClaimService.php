@@ -4,16 +4,29 @@ namespace App\Services;
 
 use App\Models\Claim;
 use App\Models\ClaimInventory;
+use App\Models\ClaimParcel;
 use App\Models\GameCharacter;
 use App\Models\GuildMember;
 use App\Models\Item;
 use App\Models\Recipe;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class ClaimService
 {
     private const LEVEL_SIZES = [1 => 5, 2 => 10, 3 => 15, 4 => 20, 5 => 30];
+
+    public const LEVEL_NAMES = [
+        1 => 'Camp', 2 => 'Hameau', 3 => 'Village',
+        4 => 'Bourg', 5 => 'Ville', 6 => 'Cité', 7 => 'Capitale',
+    ];
+
+    public const MAX_PARCELS = [
+        1 => 10, 2 => 30, 3 => 60, 4 => 120, 5 => 160, 6 => 200, 7 => 240,
+    ];
+
+    public const PARCEL_TYPES = ['maison', 'atelier', 'magasin', 'champ'];
 
     public function place(GameCharacter $character, float $x, float $y): Claim
     {
@@ -83,6 +96,11 @@ class ClaimService
                 throw new RuntimeException('Batiment invalide.');
             }
 
+            // Un seul coffre de chantier par claim
+            if ($key === 'chest' && $claim->hasChest()) {
+                throw new RuntimeException('Ce claim possède déjà un coffre de chantier.');
+            }
+
             // Le premier coffre peut être construit sans matériaux du coffre
             $isFirstChest = $key === 'chest' && ! $claim->hasChest();
 
@@ -104,7 +122,6 @@ class ClaimService
                     $remaining = $ingredient->quantity;
                     $stacks = ClaimInventory::where('claim_id', $claim->id)
                         ->where('item_id', $ingredient->item->id)
-                        ->orderByDesc('quality')
                         ->lockForUpdate()
                         ->get();
                     foreach ($stacks as $stack) {
@@ -161,7 +178,6 @@ class ClaimService
             $stack = ClaimInventory::firstOrNew([
                 'claim_id' => $claim->id,
                 'item_id'  => $item->id,
-                'quality'  => 1,
             ]);
             $stack->quantity = ($stack->quantity ?? 0) + $quantity;
             $stack->save();
@@ -177,7 +193,6 @@ class ClaimService
                 'item'     => $stack->item->name,
                 'key'      => $stack->item->key,
                 'quantity' => $stack->quantity,
-                'quality'  => $stack->quality,
                 'weight'   => $stack->item->weight,
             ])
             ->values()
@@ -235,6 +250,63 @@ class ClaimService
         }
     }
 
+    public function createParcel(GameCharacter $character, Claim $claim, string $type): ClaimParcel
+    {
+        if ((int) $claim->owner_id !== (int) $character->user_id) {
+            throw new RuntimeException('Seul le chef du claim peut créer des parcelles.');
+        }
+
+        if (! in_array($type, self::PARCEL_TYPES, true)) {
+            throw new RuntimeException('Type de parcelle invalide.');
+        }
+
+        $max = self::MAX_PARCELS[$claim->level] ?? 10;
+        $current = ClaimParcel::where('claim_id', $claim->id)->count();
+
+        if ($current >= $max) {
+            throw new RuntimeException("Ce claim ne peut pas avoir plus de {$max} parcelles (niveau {$claim->level}).");
+        }
+
+        return ClaimParcel::create([
+            'claim_id' => $claim->id,
+            'owner_id' => null,
+            'type'     => $type,
+        ]);
+    }
+
+    public function assignParcel(GameCharacter $chief, ClaimParcel $parcel, string $characterName): ClaimParcel
+    {
+        $parcel->load('claim');
+
+        if ((int) $parcel->claim->owner_id !== (int) $chief->user_id) {
+            throw new RuntimeException('Seul le chef du claim peut attribuer des parcelles.');
+        }
+
+        if ($parcel->owner_id !== null) {
+            throw new RuntimeException('Cette parcelle est déjà attribuée.');
+        }
+
+        $target = GameCharacter::where('name', $characterName)->whereNull('died_at')->first();
+        if (! $target) {
+            throw new RuntimeException("Personnage introuvable : {$characterName}.");
+        }
+
+        $parcel->forceFill(['owner_id' => $target->user_id])->save();
+
+        return $parcel->fresh('owner');
+    }
+
+    public function revokeParcel(GameCharacter $chief, ClaimParcel $parcel): void
+    {
+        $parcel->load('claim');
+
+        if ((int) $parcel->claim->owner_id !== (int) $chief->user_id) {
+            throw new RuntimeException('Seul le chef du claim peut révoquer des parcelles.');
+        }
+
+        $parcel->forceFill(['owner_id' => null])->save();
+    }
+
     public function usedArea(Claim $claim): int
     {
         return (int) $claim->buildings->sum(fn ($building) => $building->width_tiles * $building->height_tiles);
@@ -242,7 +314,7 @@ class ClaimService
 
     public function payload(Claim $claim, int $viewerUserId, ?int $viewerCharacterId = null): array
     {
-        $claim->loadMissing(['owner', 'buildings']);
+        $claim->loadMissing(['owner', 'buildings', 'parcels.owner']);
         $capacity = $claim->width_tiles * $claim->height_tiles;
         $used = $this->usedArea($claim);
         $hasChest = $claim->hasChest();
@@ -266,8 +338,17 @@ class ClaimService
             'height_tiles'=> $claim->height_tiles,
             'used_area'   => $used,
             'capacity'    => $capacity,
-            'has_chest'   => $hasChest,
-            'chest'       => $hasChest ? $this->chestSummary($claim) : [],
+            'has_chest'    => $hasChest,
+            'chest'        => $hasChest ? $this->chestSummary($claim) : [],
+            'parcel_types' => self::PARCEL_TYPES,
+            'max_parcels'  => self::MAX_PARCELS[$claim->level] ?? 10,
+            'level_name'   => self::LEVEL_NAMES[$claim->level] ?? 'Camp',
+            'parcels'      => $claim->parcels->map(fn ($p) => [
+                'id'         => $p->id,
+                'type'       => $p->type,
+                'owner_id'   => $p->owner_id,
+                'owner_name' => $p->owner?->name ?? null,
+            ])->values(),
             'buildings'   => $claim->buildings->map(fn ($building) => [
                 'id'            => $building->id,
                 'building_type' => $building->building_type,

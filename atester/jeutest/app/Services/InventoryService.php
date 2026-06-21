@@ -9,7 +9,7 @@ use App\Models\Item;
 
 class InventoryService
 {
-    public function add(GameCharacter $character, Item $item, int $quantity, int $quality = 1, ?int $durability = null): Inventory
+    public function add(GameCharacter $character, Item $item, int $quantity, ?int $durability = null): Inventory
     {
         $character = $character->fresh();
         $over = (float) $character->carry_weight - (float) $character->carry_capacity;
@@ -19,9 +19,8 @@ class InventoryService
 
         $stack = Inventory::firstOrNew([
             'character_id' => $character->id,
-            'item_id' => $item->id,
-            'quality' => max(1, min(100, $quality)),
-            'durability' => $durability,
+            'item_id'      => $item->id,
+            'durability'   => $durability,
         ]);
 
         $stack->quantity = ($stack->quantity ?? 0) + $quantity;
@@ -43,7 +42,6 @@ class InventoryService
         $remaining = $quantity;
         $stacks = Inventory::where('character_id', $character->id)
             ->where('item_id', $item->id)
-            ->orderBy('quality')
             ->lockForUpdate()
             ->get();
 
@@ -73,8 +71,8 @@ class InventoryService
             ->value('value') ?? 2;
 
         $character->forceFill([
-            'carry_weight'    => round((float) $weight, 2),
-            'carry_capacity'  => 20 + (int) $force,
+            'carry_weight'   => round((float) $weight, 2),
+            'carry_capacity' => 20 + (int) $force,
         ])->save();
     }
 }

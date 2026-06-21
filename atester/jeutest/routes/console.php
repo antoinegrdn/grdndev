@@ -10,6 +10,9 @@ Artisan::command('inspire', function () {
 
 Schedule::command('game:tick')->everyMinute()->withoutOverlapping();
 
+// Résolution des rounds de combat militaire (1 round = 1 heure)
+Schedule::command('combat:resolve-rounds')->hourly()->withoutOverlapping();
+
 // Vérifie chaque Saigné à minuit : s'il n'a pas tué aujourd'hui → -1% PV max permanent
 Schedule::command('saigne:daily-thirst')->dailyAt('00:00')->withoutOverlapping();
 

@@ -7,6 +7,7 @@ use App\Models\GameCharacter;
 use App\Models\Inventory;
 use App\Models\Item;
 use App\Models\MarketListing;
+use App\Services\StatService;
 use Illuminate\Support\Facades\DB;
 
 class MarketService
@@ -77,6 +78,7 @@ class MarketService
 
             // Payer le vendeur
             $this->addCurrency($listing->seller, $sellerGets);
+            app(StatService::class)->addXp($listing->seller, 'charisme', 60);
 
             // Taxe → trésorerie du marché (inventaire du bâtiment)
             if ($taxCoins > 0) {
@@ -87,7 +89,6 @@ class MarketService
             $dest = Inventory::firstOrNew([
                 'character_id' => $buyer->id,
                 'item_id'      => $listing->item_id,
-                'quality'      => 1,
                 'building_id'  => null,
             ]);
             $dest->quantity = ($dest->quantity ?? 0) + $listing->quantity;
@@ -118,7 +119,6 @@ class MarketService
             $inv = Inventory::firstOrNew([
                 'character_id' => $seller->id,
                 'item_id'      => $listing->item_id,
-                'quality'      => 1,
                 'building_id'  => null,
             ]);
             $inv->quantity = ($inv->quantity ?? 0) + $listing->quantity;
@@ -195,7 +195,7 @@ class MarketService
         foreach ([['MON-003', $or], ['MON-002', $argent], ['MON-001', $copper]] as [$key, $qty]) {
             if ($qty <= 0) continue;
             $itemId = Item::where('key', $key)->value('id');
-            $inv = Inventory::firstOrNew(['character_id' => $character->id, 'item_id' => $itemId, 'quality' => 1, 'building_id' => null]);
+            $inv = Inventory::firstOrNew(['character_id' => $character->id, 'item_id' => $itemId, 'building_id' => null]);
             $inv->quantity = ($inv->quantity ?? 0) + $qty;
             $inv->save();
         }
@@ -204,7 +204,7 @@ class MarketService
     private function addCurrencyToBuilding(Building $building, int $copper): void
     {
         $itemId = Item::where('key', 'MON-001')->value('id');
-        $inv = Inventory::firstOrNew(['building_id' => $building->id, 'item_id' => $itemId, 'quality' => 1, 'character_id' => null]);
+        $inv = Inventory::firstOrNew(['building_id' => $building->id, 'item_id' => $itemId, 'character_id' => null]);
         $inv->quantity = ($inv->quantity ?? 0) + $copper;
         $inv->save();
     }

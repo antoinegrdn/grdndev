@@ -3,86 +3,95 @@
 namespace App\Services;
 
 use App\Models\GameCharacter;
-use App\Models\Inventory;
 use App\Models\Item;
-use App\Models\MapTile;
 use App\Models\MiningAction;
-use App\Models\ResourceNode;
+use App\Models\MiningZone;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class MiningService
 {
-    private const ACTION_SECONDS = 60;
+    private const ACTION_SECONDS = 3600; // 1 heure réelle
+    private const BASE_YIELD     = 20;   // unités de base par extraction
+    private const SEARCH_RANGE_BASE = 5; // tuiles minimum de portée de recherche
 
-    private const UNLOCKS = [
-        'stone' => 0,
-        'clay' => 0,
-        'sand' => 0,
-        'copper' => 5,
-        'coal' => 10,
-        'iron' => 15,
-        'silver' => 40,
-        'gold' => 55,
-        'gems' => 70,
-    ];
+    // Ressources minables (toutes nécessitent le métier Mineur)
+    // La pierre se ramasse via le système de récolte normal (collines/montagnes)
+    public const MINABLE_RESOURCES = ['copper', 'coal', 'iron', 'silver', 'gold'];
 
-    private const YIELDS = [
-        'stone' => [5, 15],
-        'clay' => [4, 12],
-        'sand' => [4, 12],
-        'copper' => [1, 6],
-        'coal' => [1, 6],
-        'iron' => [1, 5],
-        'silver' => [1, 3],
-        'gold' => [1, 2],
-        'gems' => [1, 1],
-    ];
-
-    public function start(GameCharacter $character, float $x, float $y): MiningAction
+    // Portée de recherche : base + niveau de mineur (en tuiles)
+    private function searchRange(GameCharacter $character): int
     {
-        app(MovementService::class)->completeIfArrived($character);
-        $this->completeReadyActions($character);
+        $level = app(ProgressionService::class)->level($character, 'miner');
+        return self::SEARCH_RANGE_BASE + $level;
+    }
 
-        if (MiningAction::where('user_id', $character->user_id)->where('completed', false)->exists()) {
-            throw new RuntimeException('Vous minez deja un autre gisement.');
+    // ── Recherche ─────────────────────────────────────────────────────────
+
+    public function search(GameCharacter $character, string $resourceType): MiningAction
+    {
+        $this->checkNoActiveAction($character);
+        $this->checkProfessionAccess($character, $resourceType);
+
+        if ($character->endurance < 5) {
+            throw new RuntimeException('Endurance insuffisante pour explorer.');
         }
 
-        if (abs($character->x - $x) + abs($character->y - $y) > 1) {
-            throw new RuntimeException('Gisement trop eloigne.');
+        $character->forceFill(['endurance' => max(0, $character->endurance - 5)])->save();
+
+        return MiningAction::create([
+            'type'                 => 'search',
+            'user_id'              => $character->user_id,
+            'character_id'         => $character->id,
+            'search_resource_type' => $resourceType,
+            'started_at'           => now(),
+            'ends_at'              => now()->addSeconds(self::ACTION_SECONDS),
+            'completed'            => false,
+        ]);
+    }
+
+    // ── Extraction ────────────────────────────────────────────────────────
+
+    public function mine(GameCharacter $character, int $zoneId): MiningAction
+    {
+        $this->checkNoActiveAction($character);
+
+        $zone = MiningZone::findOrFail($zoneId);
+
+        if ($zone->is_exhausted || $zone->quantite_restante <= 0) {
+            throw new RuntimeException('Ce gisement est épuisé.');
         }
+
+        if (! $zone->containsPoint($character->x, $character->y)) {
+            throw new RuntimeException('Vous n\'êtes pas dans le rayon de ce gisement.');
+        }
+
+        $this->checkProfessionAccess($character, $zone->resource_type);
 
         if ($character->endurance < 8) {
             throw new RuntimeException('Endurance insuffisante pour miner.');
         }
 
-        $tile = app(WorldGeneratorService::class)->tile((int) floor($x), (int) floor($y));
-        app(WorldGeneratorService::class)->ensureMiningNodesFor($tile);
-        $node = $this->chooseNode($character, $tile);
+        $character->forceFill(['endurance' => max(0, $character->endurance - 8)])->save();
 
-        if (! $node) {
-            throw new RuntimeException('Cette zone ne contient pas de gisement exploitable.');
-        }
-
-        return DB::transaction(function () use ($character, $node) {
-            $this->regenerate($node);
-            $character->forceFill(['endurance' => max(0, $character->endurance - 8)])->save();
-
-            return MiningAction::create([
-                'user_id' => $character->user_id,
-                'character_id' => $character->id,
-                'node_id' => $node->id,
-                'started_at' => now(),
-                'ends_at' => now()->addSeconds(self::ACTION_SECONDS),
-            ]);
-        });
+        return MiningAction::create([
+            'type'         => 'mine',
+            'user_id'      => $character->user_id,
+            'character_id' => $character->id,
+            'zone_id'      => $zone->id,
+            'started_at'   => now(),
+            'ends_at'      => now()->addSeconds(self::ACTION_SECONDS),
+            'completed'    => false,
+        ]);
     }
+
+    // ── Complétion ────────────────────────────────────────────────────────
 
     public function activeFor(GameCharacter $character): ?MiningAction
     {
         $this->completeReadyActions($character);
 
-        return MiningAction::with('node')
+        return MiningAction::with('zone')
             ->where('user_id', $character->user_id)
             ->where('completed', false)
             ->latest()
@@ -91,7 +100,7 @@ class MiningService
 
     public function completeReadyActions(GameCharacter $character): ?MiningAction
     {
-        $action = MiningAction::with('node')
+        $action = MiningAction::with('zone')
             ->where('user_id', $character->user_id)
             ->where('completed', false)
             ->where('ends_at', '<=', now())
@@ -102,33 +111,82 @@ class MiningService
             return null;
         }
 
+        return $action->type === 'search'
+            ? $this->completeSearch($character, $action)
+            : $this->completeMine($character, $action);
+    }
+
+    private function completeSearch(GameCharacter $character, MiningAction $action): MiningAction
+    {
+        $resourceType = $action->search_resource_type;
+        $range        = $this->searchRange($character);
+        $cx           = $character->x;
+        $cy           = $character->y;
+
+        $found = MiningZone::where('resource_type', $resourceType)
+            ->where('is_exhausted', false)
+            ->get()
+            ->filter(fn ($z) => $z->distanceTo($cx, $cy) <= $range)
+            ->sortBy(fn ($z) => $z->distanceTo($cx, $cy))
+            ->first();
+
+        if ($found) {
+            $dist = round($found->distanceTo($cx, $cy), 1);
+            $dx   = $found->x - $cx;
+            $dy   = $found->y - $cy;
+            $dir  = $this->direction($dx, $dy);
+            $message = "Trace de {$resourceType} détectée à {$dist} tuiles vers le {$dir}.";
+        } else {
+            $message = "Aucune trace de {$resourceType} dans le secteur (portée : {$range} tuiles).";
+        }
+
+        $action->forceFill([
+            'completed'      => true,
+            'result_message' => $message,
+            'result'         => ['found' => $found !== null, 'message' => $message],
+        ])->save();
+
+        return $action;
+    }
+
+    private function completeMine(GameCharacter $character, MiningAction $action): MiningAction
+    {
         return DB::transaction(function () use ($character, $action) {
-            /** @var ResourceNode $node */
-            $node = ResourceNode::lockForUpdate()->findOrFail($action->node_id);
-            $this->regenerate($node);
+            $zone = MiningZone::lockForUpdate()->find($action->zone_id);
 
-            $result = $this->mineResult($character, $node);
-            $item = Item::where('key', $node->resource_type)->firstOrFail();
-            app(InventoryService::class)->add($character, $item, $result['quantity'], $result['quality']);
+            if (! $zone || $zone->is_exhausted) {
+                $action->forceFill([
+                    'completed' => true,
+                    'result'    => ['error' => 'Gisement épuisé avant la fin de l\'extraction.'],
+                ])->save();
+                return $action;
+            }
 
-            $node->reserve_remaining = max(0, $node->reserve_remaining - $result['quantity']);
-            $node->save();
-            $tool = $this->degradePickaxe($character);
+            $qty = $this->yield($character, $zone);
 
-            $skill = app(ProgressionService::class)->addXp($character, 'miner', 18 + $node->rarity);
+            $item = Item::where('key', $zone->resource_type)->first()
+                ?? Item::where('key', 'stone')->first();
+
+            app(InventoryService::class)->add($character, $item, $qty);
+
+            $zone->quantite_restante = max(0, $zone->quantite_restante - $qty);
+            if ($zone->quantite_restante <= 0) {
+                $zone->is_exhausted = true;
+            }
+            $zone->save();
+
+            $skill = app(ProgressionService::class)->addXp($character, 'miner', 20 + $qty);
+            app(StatService::class)->addXp($character, 'force', 20);
+
             $action->forceFill([
                 'completed' => true,
-                'result' => [
-                    'item' => $item->name,
-                    'resource_type' => $node->resource_type,
-                    'quantity' => $result['quantity'],
-                    'quality' => $result['quality'],
-                    'node_quality' => $node->quality,
-                    'reserve_remaining' => $node->reserve_remaining,
-                    'reserve_total' => $node->reserve_total,
-                    'tool' => $tool,
-                    'profession' => $skill->profession->name,
-                    'level' => $skill->level,
+                'result'    => [
+                    'item'                => $item->name,
+                    'quantity'            => $qty,
+                    'quantite_restante'   => $zone->quantite_restante,
+                    'quantite_totale'     => $zone->quantite_totale,
+                    'exhausted'           => $zone->is_exhausted,
+                    'level'               => $skill->level,
                 ],
             ])->save();
 
@@ -136,118 +194,62 @@ class MiningService
         });
     }
 
-    private function chooseNode(GameCharacter $character, MapTile $tile): ?ResourceNode
+    // ── Zones proches ─────────────────────────────────────────────────────
+
+    public function nearbyZones(GameCharacter $character): array
     {
-        $level = app(ProgressionService::class)->level($character, 'miner');
-        $nodes = $tile->resourceNodes()
-            ->where('reserve_remaining', '>', 0)
+        return MiningZone::where('is_exhausted', false)
             ->get()
-            ->filter(fn (ResourceNode $node) => $level >= (self::UNLOCKS[$node->resource_type] ?? 999));
-
-        if ($nodes->isEmpty()) {
-            $nodes = $tile->resourceNodes()
-                ->whereIn('resource_type', ['stone', 'clay'])
-                ->where('reserve_remaining', '>', 0)
-                ->get();
-        }
-
-        if ($nodes->isEmpty()) {
-            return null;
-        }
-
-        $totalWeight = $nodes->sum(fn (ResourceNode $node) => max(1, (int) round(100 / max(1, $node->rarity))));
-        $roll = random_int(1, max(1, $totalWeight));
-        $cursor = 0;
-
-        foreach ($nodes as $node) {
-            $cursor += max(1, (int) round(100 / max(1, $node->rarity)));
-            if ($roll <= $cursor) {
-                return $node;
-            }
-        }
-
-        return $nodes->first();
+            ->filter(fn ($z) => $z->containsPoint($character->x, $character->y))
+            ->map(fn ($z) => [
+                'id'                => $z->id,
+                'resource_type'     => $z->resource_type,
+                'quantite_restante' => $z->quantite_restante,
+                'quantite_totale'   => $z->quantite_totale,
+                'radius'            => $z->radius,
+            ])
+            ->values()
+            ->all();
     }
 
-    private function mineResult(GameCharacter $character, ResourceNode $node): array
+    // ── Helpers privés ────────────────────────────────────────────────────
+
+    private function yield(GameCharacter $character, MiningZone $zone): int
     {
-        [$min, $max] = self::YIELDS[$node->resource_type] ?? [1, 4];
         $level = app(ProgressionService::class)->level($character, 'miner');
-        $tool = $this->bestPickaxe($character);
-        $toolEfficiency = $tool ? (int) $tool->item->efficiency : 0;
-        $toolQuality = $tool ? (int) $tool->quality : 0;
-        $remainingRatio = $node->reserve_total > 0 ? $node->reserve_remaining / $node->reserve_total : 0;
-        $depletionFactor = max(0.45, $remainingRatio);
-
-        $quantity = (int) floor(($min + random_int(0, max(0, $max - $min))) * $depletionFactor);
-        $quantity += intdiv($level, 20) + intdiv($toolEfficiency, 8) + intdiv($node->quality, 35);
-        $quantity = max(1, min($max + 4, $quantity));
-
-        $depletionPenalty = (int) round((1 - $depletionFactor) * 8);
-        $quality = $node->quality
-            + $level
-            + intdiv($toolQuality, 5)
-            + $this->structureBonus($character)
-            - $depletionPenalty
-            + random_int(-3, 3);
-
-        return [
-            'quantity' => min($quantity, max(1, $node->reserve_remaining)),
-            'quality' => max(1, min(100, $quality)),
-        ];
+        $qty   = (int) round(self::BASE_YIELD * (1 + $level / 100));
+        return min($qty, $zone->quantite_restante);
     }
 
-    private function bestPickaxe(GameCharacter $character): ?Inventory
+    private function checkNoActiveAction(GameCharacter $character): void
     {
-        return $character->inventory()
-            ->whereHas('item', fn ($q) => $q->whereIn('key', ['stone_pickaxe', 'iron_pickaxe', 'pickaxe']))
-            ->where(function ($query) {
-                $query->whereNull('durability')->orWhere('durability', '>', 0);
-            })
-            ->orderByDesc('quality')
-            ->first();
+        if (MiningAction::where('user_id', $character->user_id)->where('completed', false)->exists()) {
+            throw new RuntimeException('Une action de minage est déjà en cours.');
+        }
     }
 
-    private function degradePickaxe(GameCharacter $character): array
+    private function checkProfessionAccess(GameCharacter $character, string $resourceType): void
     {
-        $tool = $this->bestPickaxe($character);
-
-        if (! $tool || $tool->durability === null) {
-            return ['name' => 'Aucun outil', 'durability' => null];
+        if (! in_array($resourceType, self::MINABLE_RESOURCES, true)) {
+            throw new RuntimeException("'{$resourceType}' n'est pas un minerai exploitable.");
         }
-
-        $tool->durability = max(0, $tool->durability - 1);
-        $tool->save();
-
-        return ['name' => $tool->item->name, 'durability' => $tool->durability];
+        if (! app(ProfessionSelectionService::class)->has($character, 'miner')) {
+            throw new RuntimeException('Le métier de Mineur est requis pour extraire ce minéral.');
+        }
     }
 
-    private function structureBonus(GameCharacter $character): int
+    private function direction(float $dx, float $dy): string
     {
-        if (! $character->city_id) {
-            return 0;
-        }
-
-        return (int) min(8, \App\Models\Building::where('city_id', $character->city_id)
-            ->whereIn('key', ['forge', 'quarry', 'warehouse', 'town_hall'])
-            ->count() * 2);
-    }
-
-    private function regenerate(ResourceNode $node): void
-    {
-        $last = $node->last_regenerated_at ?? $node->updated_at ?? now();
-        $minutes = max(0, $last->diffInMinutes(now()));
-
-        if ($minutes <= 0 || $node->reserve_remaining >= $node->reserve_total) {
-            $node->forceFill(['last_regenerated_at' => now()])->save();
-            return;
-        }
-
-        $regen = (int) floor($minutes * $node->regen_rate);
-        if ($regen > 0) {
-            $node->reserve_remaining = min($node->reserve_total, $node->reserve_remaining + $regen);
-        }
-        $node->last_regenerated_at = now();
-        $node->save();
+        $angle = atan2($dy, $dx) * 180 / M_PI;
+        return match (true) {
+            $angle >= -22.5  && $angle <  22.5  => 'est',
+            $angle >=  22.5  && $angle <  67.5  => 'sud-est',
+            $angle >=  67.5  && $angle < 112.5  => 'sud',
+            $angle >= 112.5  && $angle < 157.5  => 'sud-ouest',
+            $angle >= 157.5  || $angle < -157.5 => 'ouest',
+            $angle >= -157.5 && $angle < -112.5 => 'nord-ouest',
+            $angle >= -112.5 && $angle <  -67.5 => 'nord',
+            default                              => 'nord-est',
+        };
     }
 }

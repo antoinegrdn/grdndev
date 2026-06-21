@@ -81,10 +81,14 @@ class GuildService
 
         $joinRequest->forceFill(['status' => 'accepted'])->save();
 
-        return GuildMember::firstOrCreate([
+        $member = GuildMember::firstOrCreate([
             'guild_id'     => $joinRequest->guild_id,
             'character_id' => $joinRequest->character_id,
         ], ['rank' => 'member']);
+
+        app(StatService::class)->addXp($mayor, 'charisme', 150);
+
+        return $member;
     }
 
     public function refuseRequest(GuildJoinRequest $joinRequest, GameCharacter $mayor): void

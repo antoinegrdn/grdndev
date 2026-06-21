@@ -25,6 +25,7 @@
                 </div>
                 <div class="movement-actions">
                     <button id="runButton" class="btn btn-sm btn-outline-light d-none" onclick="toggleRunMode()">Courir</button>
+                    <button id="stopButton" class="btn btn-sm btn-danger d-none" onclick="stopMovement()">S'arrêter</button>
                     <button id="moveButton" class="btn btn-sm btn-warning" onclick="moveToSelected()">Deplacer</button>
                 </div>
             </div>
@@ -93,6 +94,7 @@
             <div class="claim-capacity"><div id="claimCapacityBar"></div></div>
             <div id="claimBuildings" class="claim-building-grid"></div>
             <div id="claimChestSection"></div>
+            <div id="claimParcelsSection"></div>
             <div id="claimBuildSection"></div>
         </div>
 
@@ -107,6 +109,7 @@
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#propertiesTab" onclick="loadProperties()">Proprietes</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#guildTab" onclick="openGuildTab()">Guilde</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#statsTab" onclick="openStatsTab()">Stats</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#militaryTab" onclick="openMilitaryTab()">Militaire</button></li>
         </ul>
 
         <div class="tab-content">
@@ -126,6 +129,7 @@
             <div class="tab-pane fade" id="propertiesTab"><div id="properties" class="list-panel"></div></div>
             <div class="tab-pane fade" id="guildTab"><div id="guildPanel" class="list-panel"></div></div>
             <div class="tab-pane fade" id="statsTab"><div id="statsPanel" class="list-panel"></div></div>
+            <div class="tab-pane fade" id="militaryTab"><div id="militaryPanel" class="list-panel"></div></div>
         </div>
         <div id="log" class="event-log"></div>
     </section>

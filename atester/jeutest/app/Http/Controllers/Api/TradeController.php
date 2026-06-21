@@ -59,12 +59,11 @@ class TradeController extends Controller
             'type'             => 'required|in:item,parcelle',
             'item_id'          => 'required_if:type,item|integer|exists:items,id',
             'quantity'         => 'required_if:type,item|integer|min:1',
-            'quality'          => 'nullable|integer|min:1',
             'claim_building_id' => 'required_if:type,parcelle|integer|exists:claim_buildings,id',
         ]);
 
         $slot = $data['type'] === 'item'
-            ? $this->tradeService->addItemSlot($trade, $me, $data['item_id'], $data['quantity'], $data['quality'] ?? null)
+            ? $this->tradeService->addItemSlot($trade, $me, $data['item_id'], $data['quantity'])
             : $this->tradeService->addParcelleSlot($trade, $me, $data['claim_building_id']);
 
         return response()->json(['slot' => $slot], 201);

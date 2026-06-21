@@ -31,13 +31,43 @@ Route::middleware('auth')->group(function () {
         Route::get('/map', [GameApiController::class, 'map']);
         Route::post('/move', [GameApiController::class, 'move']);
         Route::post('/move/toggle-run', [GameApiController::class, 'toggleRun']);
+        Route::post('/move/stop', [GameApiController::class, 'stopMovement']);
         Route::post('/professions/select', [GameApiController::class, 'selectProfessions']);
         Route::post('/claims', [GameApiController::class, 'placeClaim']);
         Route::get('/claims/{claim}', [GameApiController::class, 'claim']);
         Route::post('/claims/{claim}/build', [GameApiController::class, 'buildClaim']);
         Route::get('/claims/{claim}/chest', [GameApiController::class, 'claimChest']);
         Route::post('/claims/{claim}/chest/deposit', [GameApiController::class, 'claimChestDeposit']);
+        Route::post('/claims/{claim}/parcels', [GameApiController::class, 'claimCreateParcel']);
+        Route::post('/claims/{claim}/parcels/{parcel}/assign', [GameApiController::class, 'claimAssignParcel']);
+        Route::post('/claims/{claim}/parcels/{parcel}/revoke', [GameApiController::class, 'claimRevokeParcel']);
+        // Armées
+        Route::post('/armies', [GameApiController::class, 'createArmy']);
+        Route::post('/armies/{army}/invite', [GameApiController::class, 'inviteToArmy']);
+        Route::post('/armies/{army}/leave', [GameApiController::class, 'leaveArmy']);
+        Route::post('/armies/{army}/promote', [GameApiController::class, 'promoteToOfficer']);
+        Route::post('/armies/{army}/transfer-command', [GameApiController::class, 'transferCommand']);
+        // Groupes militaires
+        Route::post('/military-groups', [GameApiController::class, 'createMilitaryGroup']);
+        Route::post('/military-groups/{group}/invite', [GameApiController::class, 'inviteToGroup']);
+        Route::post('/military-groups/{group}/leave', [GameApiController::class, 'leaveMilitaryGroup']);
+        Route::post('/military-groups/{group}/follow', [GameApiController::class, 'toggleFollowLeader']);
+        Route::post('/military-groups/{group}/move', [GameApiController::class, 'orderGroupMove']);
+        // Invitations militaires
+        Route::get('/military/invitations', [GameApiController::class, 'militaryInvitations']);
+        Route::post('/military/invitations/{invitation}/accept', [GameApiController::class, 'acceptMilitaryInvitation']);
+        Route::post('/military/invitations/{invitation}/decline', [GameApiController::class, 'declineMilitaryInvitation']);
+        // Combat
+        Route::get('/military/observe/{group}', [GameApiController::class, 'observeGroup']);
+        Route::post('/military/engage/{group}', [GameApiController::class, 'engageGroup']);
+        Route::post('/military/ambush/{group}', [GameApiController::class, 'ambushGroup']);
+        Route::post('/military/intercept/{group}', [GameApiController::class, 'interceptGroup']);
+        // Prisonniers
+        Route::get('/military/prisoners', [GameApiController::class, 'prisonerStatus']);
+        Route::post('/military/prisoners/{prisoner}/release', [GameApiController::class, 'releasePrisoner']);
+        Route::post('/military/prisoners/{prisoner}/loot', [GameApiController::class, 'lootPrisoner']);
         Route::post('/mine', [GameApiController::class, 'mine']);
+        Route::post('/mine/search', [GameApiController::class, 'mineSearch']);
         Route::post('/gather', [GameApiController::class, 'gather']);
         Route::post('/craft', [GameApiController::class, 'craft']);
         Route::post('/build', [GameApiController::class, 'build']);

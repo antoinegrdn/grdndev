@@ -23,7 +23,6 @@ class BuildingStorageService
                 'item' => $stack->item->name,
                 'key' => $stack->item->key,
                 'quantity' => $stack->quantity,
-                'quality' => $stack->quality,
                 'durability' => $stack->durability,
             ])->values(),
         ];
@@ -44,7 +43,6 @@ class BuildingStorageService
             $target = BuildingInventory::firstOrNew([
                 'building_id' => $building->id,
                 'item_id' => $stack->item_id,
-                'quality' => $stack->quality,
                 'durability' => $stack->durability,
             ]);
 
@@ -75,7 +73,7 @@ class BuildingStorageService
                 throw new RuntimeException('Quantite invalide.');
             }
 
-            app(InventoryService::class)->add($character, $stack->item, $quantity, $stack->quality, $stack->durability);
+            app(InventoryService::class)->add($character, $stack->item, $quantity, $stack->durability);
 
             $stack->quantity -= $quantity;
             $stack->quantity > 0 ? $stack->save() : $stack->delete();

@@ -45,6 +45,8 @@ const state = {
     cameraOffset: { x: 0, y: 0 },
     activeTrade: null,
     nearbyZones: [],
+    nearbyMiningZones: [],
+    lastMiningMessage: null,
     walletCopper: 0,
     nearbyCharacters: [],
     groundLoot: [],
@@ -52,6 +54,8 @@ const state = {
     ownedProperties: [],
     lastInventory: [],
     guild: null,
+    military: { army: null, group: null },
+    nearbyMilitaryGroups: [],
     stats: null,
     computedStats: null,
     race: null,
@@ -237,7 +241,8 @@ async function refreshAll() {
     state.buildings = data.buildings;
     state.professionTree = data.profession_tree || professionTree;
     state.professionSelection = data.profession_selection || { locked: false, selected: [], max: 3 };
-    state.nearbyZones = data.nearby_zones || [];
+    state.nearbyZones        = data.nearby_zones         || [];
+    state.nearbyMiningZones  = data.nearby_mining_zones  || [];
     state.walletCopper = data.wallet_copper || 0;
     state.nearbyCharacters = data.nearby_characters || [];
     state.groundLoot       = data.ground_loot || [];
@@ -250,6 +255,7 @@ async function refreshAll() {
     // Choix de type Lykhan en attente après premier kill
     if (state.lykhan?.pending_choice) openLykhanChoiceModal();
     state.guild         = data.guild || null;
+    state.military      = data.military || { army: null, group: null };
     state.stats         = data.stats || null;
     state.computedStats = data.computed_stats || null;
     state.race          = data.race || null;
@@ -269,18 +275,25 @@ async function refreshAll() {
         }
     }
 
-    if (data.mining_result) {
-        const signature = `${data.mining_result.resource_type}:${data.mining_result.quantity}:${data.mining_result.quality}:${data.mining_result.reserve_remaining}`;
-        if (signature !== state.lastMiningResult) {
-            state.lastMiningResult = signature;
-            log(`Minage termine: ${data.mining_result.item} x${data.mining_result.quantity} Q${data.mining_result.quality}`);
+    if (data.mining_message) {
+        if (data.mining_message !== state.lastMiningMessage) {
+            state.lastMiningMessage = data.mining_message;
+            log(`[Minage] ${data.mining_message}`);
+        }
+    }
+    if (data.mining_result && !data.mining_message) {
+        const r = data.mining_result;
+        const sig = `${r.item}:${r.quantity}:${r.quantite_restante}`;
+        if (sig !== state.lastMiningResult) {
+            state.lastMiningResult = sig;
+            if (r.item) log(`Extraction terminée : ${r.item} x${r.quantity}${r.exhausted ? ' — Gisement épuisé !' : ''}`);
         }
     }
     if (data.gathering_result) {
-        const signature = `${data.gathering_result.resource_type}:${data.gathering_result.quantity}:${data.gathering_result.quality}`;
+        const signature = `${data.gathering_result.resource_type}:${data.gathering_result.quantity}`;
         if (signature !== state.lastGatheringResult) {
             state.lastGatheringResult = signature;
-            log(`Recolte terminee: ${data.gathering_result.item} x${data.gathering_result.quantity} Q${data.gathering_result.quality}`);
+            log(`Recolte terminee: ${data.gathering_result.item} x${data.gathering_result.quantity}`);
         }
     }
     renderPanels(data);
@@ -433,7 +446,7 @@ function draw() {
     if (state.movement) {
         const remaining = Math.max(0, Math.ceil((new Date(state.movement.arrives_at).getTime() - Date.now()) / 1000));
         document.getElementById('moveInfo').textContent = remaining ? `Trajet: ${formatDuration(remaining)}` : 'Arrivee en cours';
-        if (!remaining) refreshAll();
+        if (!remaining) refreshMovement();
     } else {
         document.getElementById('moveInfo').textContent = '';
     }
@@ -929,7 +942,7 @@ function formatCopper(copper) {
     return parts.length ? parts.join(' ') : '0cu';
 }
 
-function renderPanels(data) {
+function renderPanels(data, skipActiveTab = false) {
     const c = data.character;
     document.getElementById('health').textContent = c.health;
     document.getElementById('endurance').textContent = c.endurance;
@@ -950,6 +963,7 @@ function renderPanels(data) {
     if (ebf) ebf.style.width = endPct + '%';
 
     renderZoneFeedback(state.nearbyZones, state.skills);
+    renderNearbyMiningZones(state.nearbyMiningZones || []);
     renderMorsureBar();
     renderRaceStatusBar();
     renderNearbyPlayers();
@@ -958,7 +972,7 @@ function renderPanels(data) {
     renderList('inventory', data.inventory, row => `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%">
             <div>
-                <strong>${row.item} Q${row.quality} ×${row.quantity}</strong>
+                <strong>${row.item} ×${row.quantity}</strong>
                 <br><small>${row.type}${row.durability !== null ? ` · dur.${row.durability}` : ''} · ${row.weight}kg/u</small>
             </div>
             <div style="display:flex;gap:3px;align-items:center;flex-shrink:0">
@@ -976,7 +990,64 @@ function renderPanels(data) {
     renderGroundLootPanel();
     renderHeldCartesPanel();
     if (state.isDead) { renderDeathScreen(); return; }
-    renderActiveTab();
+    if (!skipActiveTab) renderActiveTab();
+}
+
+// Refresh silencieux pour les timers automatiques (fin de trajet, mining, gathering)
+// Met à jour état + carte + barres, sans reconstruire l'onglet actif
+async function refreshMovement() {
+    await loadChunkManifest();
+    const data = await api('state');
+    state.character = data.character;
+    state.movement = data.movement;
+    state.miningAction = data.mining_action;
+    state.gatheringAction = data.gathering_action;
+    state.currentTerrain = data.current_terrain;
+    state.nearbyBuildings = data.nearby_buildings || [];
+    state.recipes = data.recipes;
+    state.buildings = data.buildings;
+    state.professionTree = data.profession_tree || professionTree;
+    state.professionSelection = data.profession_selection || { locked: false, selected: [], max: 1 };
+    state.nearbyZones        = data.nearby_zones         || [];
+    state.nearbyMiningZones  = data.nearby_mining_zones  || [];
+    state.walletCopper = data.wallet_copper || 0;
+    state.nearbyCharacters = data.nearby_characters || [];
+    state.groundLoot       = data.ground_loot || [];
+    state.isDead           = data.is_dead || false;
+    state.diedAt           = data.died_at || null;
+    state.heldCartes       = data.held_cartes || [];
+    state.lykhan           = data.lykhan || null;
+    state.morsure          = data.lykhan?.morsure || null;
+    state.guild         = data.guild || null;
+    state.military      = data.military || { army: null, group: null };
+    state.stats         = data.stats || null;
+    state.computedStats = data.computed_stats || null;
+    state.race          = data.race || null;
+    state.needsSetup    = data.needs_setup || false;
+    state.skills        = data.skills || [];
+    if (data.mining_message) {
+        if (data.mining_message !== state.lastMiningMessage) {
+            state.lastMiningMessage = data.mining_message;
+            log(`[Minage] ${data.mining_message}`);
+        }
+    }
+    if (data.mining_result && !data.mining_message) {
+        const r = data.mining_result;
+        const sig = `${r.item}:${r.quantity}:${r.quantite_restante}`;
+        if (sig !== state.lastMiningResult) {
+            state.lastMiningResult = sig;
+            if (r.item) log(`Extraction terminée : ${r.item} x${r.quantity}${r.exhausted ? ' — Gisement épuisé !' : ''}`);
+        }
+    }
+    if (data.gathering_result) {
+        const signature = `${data.gathering_result.resource_type}:${data.gathering_result.quantity}`;
+        if (signature !== state.lastGatheringResult) {
+            state.lastGatheringResult = signature;
+            log(`Recolte terminee: ${data.gathering_result.item} x${data.gathering_result.quantity}`);
+        }
+    }
+    renderPanels(data, true);
+    await loadMap();
 }
 
 function isTabActive(paneId) {
@@ -1381,7 +1452,7 @@ function renderMiningProgress() {
         document.getElementById('miningDetails').textContent = state.gatheringAction.biome_label || 'Terrain actuel';
 
         if (remaining === 0) {
-            refreshAll();
+            refreshMovement();
         }
         return;
     }
@@ -1396,17 +1467,24 @@ function renderMiningProgress() {
     const now = Date.now();
     const progress = Math.min(100, Math.max(0, ((now - start) / Math.max(1, end - start)) * 100));
     const remaining = Math.max(0, Math.ceil((end - now) / 1000));
-    const node = state.miningAction.node;
+    const isSearch = state.miningAction.type === 'search';
+    const zone = state.miningAction.zone;
+
     panel.classList.remove('d-none');
-    document.getElementById('miningTarget').textContent = node ? `Minage: ${node.profile}` : 'Minage';
+    if (isSearch) {
+        document.getElementById('miningTarget').textContent = `Recherche : ${state.miningAction.search_resource_type || '...'}`;
+        document.getElementById('miningDetails').textContent = 'Exploration du secteur en cours...';
+    } else {
+        document.getElementById('miningTarget').textContent = zone ? `Extraction : ${zone.resource_type}` : 'Minage';
+        document.getElementById('miningDetails').textContent = zone
+            ? `Gisement — réserve ${zone.quantite_restante}/${zone.quantite_totale}`
+            : 'Extraction en cours';
+    }
     document.getElementById('miningTimer').textContent = formatDuration(remaining);
     document.getElementById('miningProgress').style.width = `${progress}%`;
-    document.getElementById('miningDetails').textContent = node
-        ? `Gisement Q${node.quality} - reserve ${node.reserve_remaining}/${node.reserve_total}`
-        : 'Action en cours';
 
     if (remaining === 0) {
-        refreshAll();
+        refreshMovement();
     }
 }
 
@@ -1730,15 +1808,15 @@ canvas.addEventListener('click', async event => {
         return;
     }
 
-    const claim = claimAt(x, y);
-    if (claim) {
-        await selectClaim(claim);
-        return;
-    }
-
     if (state.claimPlan) {
         await placeClaim(x, y);
         return;
+    }
+
+    const claim = claimAt(x, y);
+    if (claim) {
+        await selectClaim(claim);
+        // pas de return : on laisse aussi le mouvement se déclencher
     }
 
     state.selected = { x, y };
@@ -1767,9 +1845,9 @@ canvas.addEventListener('mousemove', event => {
     if (hoveredPlayer) {
         canvas.style.cursor = 'pointer';
     } else {
-        canvas.style.cursor = tileIsBlocked(state.hoverTile.x, state.hoverTile.y, tile) ? 'not-allowed' : (state.buildPlan ? 'crosshair' : 'default');
+        canvas.style.cursor = tileIsBlocked(state.hoverTile.x, state.hoverTile.y, tile) ? 'not-allowed' : (state.buildPlan || state.claimPlan ? 'crosshair' : 'default');
     }
-    if (state.buildPlan || hoveredPlayer || prevHover) draw();
+    if (state.buildPlan || state.claimPlan || hoveredPlayer || prevHover) draw();
 });
 
 canvas.addEventListener('wheel', event => {
@@ -1795,7 +1873,14 @@ window.addEventListener('mouseup', () => {
     state.panStart = null;
 });
 
-canvas.addEventListener('contextmenu', event => event.preventDefault());
+canvas.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    if (state.claimPlan) {
+        state.claimPlan = false;
+        log('Placement claim annulé.');
+        draw();
+    }
+});
 
 function eventToTile(event) {
     const rect = canvas.getBoundingClientRect();
@@ -1943,7 +2028,7 @@ function renderCurrentResourceInfo() {
         : tile;
     const resourcePanel = !blocked ? renderResourceAvailability(terrain) : '';
 
-    document.getElementById('tileInfo').innerHTML = `${x},${y} - ${terrain.biome_label || terrain.terrain} - Q${terrain.quality}${resourcePanel}`;
+    document.getElementById('tileInfo').innerHTML = `${x},${y} - ${terrain.biome_label || terrain.terrain}${resourcePanel}`;
 }
 
 function renderMovementPanel() {
@@ -1952,17 +2037,20 @@ function renderMovementPanel() {
     const status = document.getElementById('movementStatus');
     const button = document.getElementById('moveButton');
     const runButton = document.getElementById('runButton');
+    const stopButton = document.getElementById('stopButton');
 
     if (!panel || !destination || !status || !button) return;
 
     if (!state.selected) {
         panel.classList.add('d-none');
         if (runButton) runButton.classList.add('d-none');
+        if (stopButton) stopButton.classList.add('d-none');
         return;
     }
 
     panel.classList.remove('d-none');
     if (runButton) runButton.classList.toggle('d-none', !state.movement);
+    if (stopButton) stopButton.classList.toggle('d-none', !state.movement);
     destination.textContent = `Destination ${state.selected.x},${state.selected.y}`;
 
     const tile = state.tiles.get(`${state.selected.x}:${state.selected.y}`);
@@ -2005,30 +2093,31 @@ function renderResourceAvailability(tile) {
         return '<div class="mt-2"><strong>Recolte en cours.</strong></div>';
     }
 
-    if (!tile.resources?.length) {
-        return '<div class="mt-2"><strong>Ressources disponibles ici :</strong><br><small>Aucune ressource exploitable sur cette couleur.</small></div>';
+    let html = '';
+
+    // Boutons de récolte (gathering)
+    if (tile.resources?.length) {
+        const buttons = tile.resources.map(r =>
+            `<button class="btn btn-sm btn-outline-warning ms-1 mt-1" onclick="gather('${r.key}')">Récolter ${r.name}</button>`
+        ).join('');
+        html += `<div class="mt-2"><strong>Ressources disponibles ici :</strong><br>${buttons}</div>`;
     }
 
-    const buttons = tile.resources.map(resource => {
-        const quality = resource.quality ? ` Q${resource.quality}` : '';
+    // Boutons de recherche minérale — pierre exclue (récolte normale)
+    if (!state.miningAction) {
+        const MINERALS = ['copper', 'coal', 'iron', 'silver', 'gold'];
+        const LABELS   = { copper: 'Cuivre', coal: 'Charbon', iron: 'Fer', silver: 'Argent', gold: 'Or' };
+        const searchBtns = MINERALS.map(m =>
+            `<button class="btn btn-sm btn-outline-secondary ms-1 mt-1" onclick="searchMineral('${m}')">Chercher ${LABELS[m]} (1h)</button>`
+        ).join('');
+        html += `<div class="mt-2"><strong>⛏ Recherche de gisement (Mineur) :</strong><br>${searchBtns}</div>`;
+    }
 
-        return `<button class="btn btn-sm btn-outline-warning ms-1 mt-1" onclick="gather('${resource.key}')">${resourceActionLabel(resource.key)}${quality}</button>`;
-    }).join('');
+    if (!html) {
+        html = '<div class="mt-2"><small>Aucune ressource exploitable ici.</small></div>';
+    }
 
-    return `<div class="mt-2"><strong>Ressources disponibles ici :</strong><br>${buttons}</div>`;
-}
-
-function resourceActionLabel(key) {
-    return {
-        wood: 'Couper bois',
-        branches: 'Ramasser branches',
-        sand: 'Recolter sable',
-        clay: 'Extraire argile',
-        plant_fibers: 'Recolter fibres',
-        stone: 'Ramasser pierres',
-        copper: 'Miner minerais',
-        iron: 'Miner minerais',
-    }[key] || `Recolter ${key}`;
+    return html;
 }
 
 function canPlaceAt(x, y) {
@@ -2152,12 +2241,35 @@ async function toggleRunMode() {
     }
 }
 
-async function mineSelected() {
-    if (!state.selected) return;
+async function stopMovement() {
+    if (!state.movement) return;
+
     try {
-        const data = await api('mine', { method: 'POST', body: JSON.stringify(state.selected) });
+        await api('move/stop', { method: 'POST' });
+        state.movement = null;
+        log('Déplacement annulé.');
+        await refreshAll();
+    } catch (error) {
+        log(error.message);
+    }
+}
+
+async function mineZone(zoneId) {
+    try {
+        const data = await api('mine', { method: 'POST', body: JSON.stringify({ zone_id: zoneId }) });
         state.miningAction = data.mining_action;
-        log('Minage lance pour 60 secondes.');
+        log('Minage lancé — extraction en cours (1 heure).');
+        draw();
+    } catch (error) {
+        log(error.message);
+    }
+}
+
+async function searchMineral(resourceType) {
+    try {
+        const data = await api('mine/search', { method: 'POST', body: JSON.stringify({ resource_type: resourceType }) });
+        state.miningAction = data.mining_action;
+        log(`Recherche de ${resourceType} lancée (1 heure).`);
         draw();
     } catch (error) {
         log(error.message);
@@ -2180,7 +2292,7 @@ async function gather(resource) {
 async function craft(recipe) {
     try {
         const data = await api('craft', { method: 'POST', body: JSON.stringify({ recipe }) });
-        log(`Craft: ${data.result.item} x${data.result.quantity} Q${data.result.quality}`);
+        log(`Craft: ${data.result.item} x${data.result.quantity}`);
         await refreshAll();
     } catch (error) {
         log(error.message);
@@ -2242,6 +2354,7 @@ function renderClaimPanel(claim) {
     // Zone coffre + build — rendu selon le rôle
     const role = claim.viewer_role; // 'chief' | 'member' | 'visitor'
     renderClaimChestSection(claim, role);
+    renderClaimParcelsSection(claim, role);
     renderClaimBuildSection(claim, role);
 }
 
@@ -2298,6 +2411,81 @@ function renderClaimChestSection(claim, role) {
     el.innerHTML = html;
 }
 
+function renderClaimParcelsSection(claim, role) {
+    const el = document.getElementById('claimParcelsSection');
+    if (!el) return;
+
+    const parcels = claim.parcels || [];
+    const maxParcels = claim.max_parcels || 10;
+    const parcelTypes = claim.parcel_types || ['maison', 'atelier', 'magasin', 'champ'];
+    const typeIcons = { maison: '🏠', atelier: '🔨', magasin: '🏪', champ: '🌾' };
+
+    let html = '<div style="border-top:1px solid #2a2a2a;margin-top:8px;padding-top:8px">';
+    html += `<div style="font-size:.78rem;font-weight:600;color:#a89060;margin-bottom:6px">🏘 Parcelles (${parcels.length}/${maxParcels})</div>`;
+
+    if (parcels.length > 0) {
+        html += '<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px">';
+        parcels.forEach(p => {
+            const icon = typeIcons[p.type] || '📦';
+            const ownerLabel = p.owner_name
+                ? `<span style="color:#8ac060">${p.owner_name}</span>`
+                : `<span style="color:var(--muted)">Libre</span>`;
+            html += `<div style="display:flex;align-items:center;gap:6px;font-size:.78rem;background:#1a1a1a;padding:4px 6px;border-radius:4px">
+                <span>${icon} ${p.type}</span>
+                <span style="flex:1;text-align:right">${ownerLabel}</span>`;
+            if (role === 'chief') {
+                if (!p.owner_name) {
+                    html += `<input id="assignName_${p.id}" placeholder="Nom du perso" style="width:100px;background:#111;color:#ccc;border:1px solid #333;border-radius:3px;padding:1px 4px;font-size:.72rem">
+                             <button onclick="assignParcel(${claim.id},${p.id})" style="padding:1px 6px;font-size:.7rem;background:#1a2a10;border:1px solid #3a6020;color:#8ac060;border-radius:3px;cursor:pointer">Attribuer</button>`;
+                } else {
+                    html += `<button onclick="revokeParcel(${claim.id},${p.id})" style="padding:1px 6px;font-size:.7rem;background:#2a1010;border:1px solid #602020;color:#c06060;border-radius:3px;cursor:pointer">Révoquer</button>`;
+                }
+            }
+            html += '</div>';
+        });
+        html += '</div>';
+    } else {
+        html += `<div style="color:var(--muted);font-size:.75rem;margin-bottom:8px">Aucune parcelle créée.</div>`;
+    }
+
+    if (role === 'chief' && parcels.length < maxParcels) {
+        html += `<div style="display:flex;gap:4px;flex-wrap:wrap">`;
+        parcelTypes.forEach(t => {
+            html += `<button onclick="createParcel(${claim.id},'${t}')" style="padding:2px 8px;font-size:.72rem;background:#1a1a2a;border:1px solid #333;color:#aaa;border-radius:3px;cursor:pointer">${typeIcons[t]} ${t}</button>`;
+        });
+        html += '</div>';
+    }
+
+    html += '</div>';
+    el.innerHTML = html;
+}
+
+async function createParcel(claimId, type) {
+    try {
+        const data = await api(`claims/${claimId}/parcels`, { method: 'POST', body: JSON.stringify({ type }) });
+        state.selectedClaim = data.claim;
+        renderClaimPanel(data.claim);
+    } catch (e) { log(e.message); }
+}
+
+async function assignParcel(claimId, parcelId) {
+    const name = document.getElementById(`assignName_${parcelId}`)?.value?.trim();
+    if (!name) { log('Entrez un nom de personnage.'); return; }
+    try {
+        const data = await api(`claims/${claimId}/parcels/${parcelId}/assign`, { method: 'POST', body: JSON.stringify({ character_name: name }) });
+        state.selectedClaim = data.claim;
+        renderClaimPanel(data.claim);
+    } catch (e) { log(e.message); }
+}
+
+async function revokeParcel(claimId, parcelId) {
+    try {
+        const data = await api(`claims/${claimId}/parcels/${parcelId}/revoke`, { method: 'POST' });
+        state.selectedClaim = data.claim;
+        renderClaimPanel(data.claim);
+    } catch (e) { log(e.message); }
+}
+
 function renderClaimBuildSection(claim, role) {
     const el = document.getElementById('claimBuildSection');
     if (!el) return;
@@ -2310,15 +2498,18 @@ function renderClaimBuildSection(claim, role) {
     const chestMap = new Map(chest.map(it => [it.key, it.quantity]));
 
     let listHtml = recipes.map(recipe => {
+        // Le coffre de chantier ne s'affiche que s'il n'est pas encore construit
+        if (recipe.result === 'chest' && claim.has_chest) return '';
+
         const isFirstChest = recipe.result === 'chest' && !claim.has_chest;
-        let canBuild = isFirstChest;
+        let canBuild = false;
         let ingrHtml = '';
 
         if (isFirstChest) {
-            ingrHtml = `<span class="ingr-pill ok">Gratuit — premier coffre</span>`;
+            ingrHtml = `<span class="ingr-pill ok">Gratuit — coffre de chantier</span>`;
             canBuild = true;
         } else if (!claim.has_chest) {
-            ingrHtml = `<span class="ingr-pill miss">Coffre requis</span>`;
+            ingrHtml = `<span class="ingr-pill miss">Coffre requis d'abord</span>`;
             canBuild = false;
         } else {
             canBuild = recipe.ingredients.every(i => (chestMap.get(i.key) ?? 0) >= i.quantity);
@@ -2399,7 +2590,7 @@ function renderBuildingPanel(data) {
     const building = data.building;
     panel.classList.remove('d-none');
     document.getElementById('buildingName').textContent = building.name;
-    document.getElementById('buildingMeta').textContent = `${building.owned ? 'Votre batiment' : 'Autre proprietaire'} - Q${building.quality} - dur. ${building.durability} - stockage ${building.used_slots}/${building.storage_slots}`;
+    document.getElementById('buildingMeta').textContent = `${building.owned ? 'Votre batiment' : 'Autre proprietaire'} - dur. ${building.durability} - stockage ${building.used_slots}/${building.storage_slots}`;
     document.getElementById('buildingActions').innerHTML = `
         <button class="btn btn-sm btn-warning" onclick="openBuildingStorage()">Ouvrir</button>
         <button class="btn btn-sm btn-outline-light" disabled>Deplacer</button>
@@ -2463,7 +2654,7 @@ function storageStackHtml(stack, direction) {
     const label = direction === 'to_building' ? 'Deposer' : 'Prendre';
     return `
         <div class="storage-stack">
-            <span><strong>${stack.item}</strong><small>x${stack.quantity} - Q${stack.quality}${stack.durability !== null ? ` - dur. ${stack.durability}` : ''}</small></span>
+            <span><strong>${stack.item}</strong><small>x${stack.quantity}${stack.durability !== null ? ` - dur. ${stack.durability}` : ''}</small></span>
             <button class="btn btn-sm btn-outline-warning" onclick="transferBuildingStack('${direction}', ${stack.id}, 1)">${label}</button>
         </div>
     `;
@@ -2492,6 +2683,41 @@ function closeBuildingPanel() {
 // ============================================================
 // ZONE DETECTION FEEDBACK
 // ============================================================
+
+function renderNearbyMiningZones(zones) {
+    const panel = document.getElementById('zonePanel');
+    if (!panel) return;
+    if (!zones || zones.length === 0) return;
+
+    const LABELS = { stone: 'Pierre', copper: 'Cuivre', coal: 'Charbon', iron: 'Fer', silver: 'Argent', gold: 'Or' };
+    const miningHtml = zones.map(z => {
+        const label = LABELS[z.resource_type] || z.resource_type;
+        const pct   = Math.round((z.quantite_restante / Math.max(1, z.quantite_totale)) * 100);
+        const color = pct > 60 ? '#6ab56a' : pct > 25 ? '#c8a24a' : '#c44444';
+        return `<div class="zone-entry">
+            <strong>Gisement : ${label}</strong>
+            <div style="font-size:.75rem;color:${color}">Réserve : ${z.quantite_restante}/${z.quantite_totale} (${pct}%)</div>
+            <div>
+                ${!state.miningAction
+                    ? `<button class="btn btn-sm btn-outline-warning mt-1" onclick="mineZone(${z.id})">Extraire (1h)</button>`
+                    : `<span style="font-size:.75rem;color:var(--muted)">Extraction en cours...</span>`
+                }
+            </div>
+        </div>`;
+    }).join('');
+
+    // Ajouter au panel s'il y a déjà du contenu, sinon remplacer
+    const existingMining = panel.querySelector('.mining-zones-section');
+    if (existingMining) {
+        existingMining.innerHTML = miningHtml;
+    } else {
+        const section = document.createElement('div');
+        section.className = 'mining-zones-section';
+        section.innerHTML = `<div class="zone-header">⛏ Gisements accessibles</div>${miningHtml}`;
+        panel.appendChild(section);
+        panel.classList.remove('d-none');
+    }
+}
 
 function renderZoneFeedback(zones, skills) {
     const panel = document.getElementById('zonePanel');
@@ -2647,7 +2873,7 @@ function openPostListingForm(buildingId) {
     );
 
     const invData = state.lastInventory || [];
-    const options = invData.map(row => `<option value="${row.id}" data-item-id="${row.id}">${row.item} x${row.quantity} Q${row.quality}</option>`).join('');
+    const options = invData.map(row => `<option value="${row.id}" data-item-id="${row.id}">${row.item} x${row.quantity}</option>`).join('');
 
     el.innerHTML = `
         <div class="border border-secondary rounded p-2 mt-1">
@@ -2842,7 +3068,7 @@ function renderTradeSlots(trade) {
 function tradeSlotHtml(slot, isMine) {
     let label = '';
     if (slot.type === 'item') {
-        label = `${slot.item?.name || 'Item'} x${slot.quantity} Q${slot.quality || 1}`;
+        label = `${slot.item?.name || 'Item'} x${slot.quantity}`;
     } else {
         label = `Parcelle: ${slot.claim_building?.name || '#' + slot.claim_building_id}`;
     }
@@ -2858,7 +3084,7 @@ function populateTradeItemSelect() {
 
     const inv = state.lastInventory || [];
     sel.innerHTML = inv.length
-        ? inv.map(row => `<option value="${row.id}" data-item-id="${row.id}">${row.item} x${row.quantity} Q${row.quality}</option>`).join('')
+        ? inv.map(row => `<option value="${row.id}" data-item-id="${row.id}">${row.item} x${row.quantity}</option>`).join('')
         : '<option disabled>Inventaire vide</option>';
 }
 
@@ -3692,11 +3918,349 @@ async function saveCombatConfig() {
     }
 }
 
+// ── Onglet Militaire ──────────────────────────────────────────────────────
+
+async function openMilitaryTab() {
+    const el = document.getElementById('militaryPanel');
+    if (!el) return;
+    el.innerHTML = '<div class="row-item"><small>Chargement...</small></div>';
+    try {
+        const [armyData, invData, prisonerData] = await Promise.all([
+            fetchMyMilitary(),
+            api('military/invitations'),
+            api('military/prisoners'),
+        ]);
+        renderMilitaryPanel(el, armyData, invData, prisonerData);
+    } catch (e) { el.innerHTML = `<div class="row-item"><small>${e.message}</small></div>`; }
+}
+
+async function fetchMyMilitary() {
+    return {
+        army:          state.military?.army          || null,
+        group:         state.military?.group         || null,
+        active_combat: state.military?.active_combat || null,
+    };
+}
+
+function renderMilitaryPanel(el, armyData, invData, prisonerData) {
+    const army         = armyData.army;
+    const group        = armyData.group;
+    const activeCombat = armyData.active_combat;
+    const invitations  = invData.invitations || [];
+    const prisoner     = prisonerData;
+
+    let html = '';
+
+    // ── Combat en cours ──
+    if (activeCombat) {
+        const nextRound = activeCombat.next_round_at ? new Date(activeCombat.next_round_at) : null;
+        const nextLabel = nextRound ? nextRound.toLocaleTimeString() : '?';
+        const typeLabel = activeCombat.action_type === 'ambush' ? 'Embuscade' : activeCombat.action_type === 'intercept' ? 'Interception' : 'Combat';
+        html += `<div class="row-item" style="border-left:3px solid #c04040;flex-direction:column;align-items:flex-start">
+            <strong>⚔ ${typeLabel} en cours — Round ${activeCombat.round}</strong>
+            <small>${activeCombat.attacker} vs ${activeCombat.defender}</small>
+            <small style="color:var(--muted)">Prochain round : ${nextLabel}</small>
+        </div>`;
+    }
+
+    // ── Statut prisonnier ──
+    if (prisoner.is_prisoner) {
+        const sec = prisoner.prisoner_info?.seconds_left ?? 0;
+        const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60);
+        html += `<div class="row-item" style="border-left:3px solid #c04040">
+            <div><strong>🔒 Vous êtes prisonnier</strong><br>
+            <small>Capturé par : ${prisoner.prisoner_info?.captor_name}<br>Libération dans : ${h}h${m}m</small></div>
+        </div>`;
+    }
+
+    // ── Mes prisonniers ──
+    if (prisoner.my_prisoners?.length > 0) {
+        html += `<div class="row-item"><strong>⛓ Mes prisonniers</strong></div>`;
+        prisoner.my_prisoners.forEach(p => {
+            const d = new Date(p.release_at);
+            html += `<div class="row-item" style="font-size:.8rem">
+                <div style="flex:1">${p.character_name} — libéré le ${d.toLocaleTimeString()}</div>
+                <div style="display:flex;gap:4px">
+                    ${!p.equipment_looted ? `<button onclick="lootPrisoner(${p.id})" class="btn btn-xs" style="background:#2a1a10;border:1px solid #8a4020;color:#c08060">Piller</button>` : '<span style="color:var(--muted);font-size:.7rem">Pillé</span>'}
+                    <button onclick="releasePrisoner(${p.id})" class="btn btn-xs" style="background:#1a2a10;border:1px solid #3a6020;color:#8ac060">Libérer</button>
+                </div>
+            </div>`;
+        });
+    }
+
+    // ── Invitations en attente ──
+    if (invitations.length > 0) {
+        html += `<div class="row-item"><strong>📨 Invitations militaires</strong></div>`;
+        invitations.forEach(inv => {
+            const typeLabel = inv.type === 'army' ? 'armée' : 'groupe';
+            html += `<div class="row-item" style="font-size:.8rem">
+                <div style="flex:1">Invitation à rejoindre une ${typeLabel} de ${inv.invited_by}</div>
+                <div style="display:flex;gap:4px">
+                    <button onclick="acceptMilInvitation(${inv.id})" class="btn btn-xs" style="background:#1a2a10;border:1px solid #3a6020;color:#8ac060">Accepter</button>
+                    <button onclick="declineMilInvitation(${inv.id})" class="btn btn-xs" style="background:#2a1a10;border:1px solid #602020;color:#c06060">Refuser</button>
+                </div>
+            </div>`;
+        });
+    }
+
+    // ── Mon armée ──
+    if (army) {
+        html += renderArmySection(army);
+    } else {
+        html += `<div class="row-item">
+            <div style="flex:1"><strong>⚔ Armée</strong><br><small style="color:var(--muted)">Aucune armée.</small></div>
+            <button onclick="promptCreateArmy()" class="btn btn-sm btn-warning">Créer une armée</button>
+        </div>`;
+    }
+
+    // ── Mon groupe ──
+    if (group) {
+        html += renderGroupSection(group);
+    } else {
+        html += `<div class="row-item">
+            <div style="flex:1"><strong>🛡 Groupe</strong><br><small style="color:var(--muted)">Aucun groupe.</small></div>
+            <button onclick="promptCreateGroup()" class="btn btn-sm btn-outline-light">Créer un groupe</button>
+        </div>`;
+    }
+
+    // ── Groupes ennemis proches (depuis state) ──
+    html += renderNearbyEnemyGroups(group);
+
+    el.innerHTML = html || '<div class="row-item"><small style="color:var(--muted)">Aucune activité militaire.</small></div>';
+}
+
+function renderArmySection(army) {
+    const rankLabel = { general: '⭐ Général', officer: '🎖 Officier', soldier: '⚔ Soldat' }[army.rank] || army.rank;
+    let html = `<div class="row-item" style="flex-direction:column;align-items:flex-start">
+        <div style="display:flex;justify-content:space-between;width:100%">
+            <strong>⚔ ${army.name}</strong>
+            <span style="font-size:.75rem;color:#a89060">${rankLabel}</span>
+        </div>
+        <div style="font-size:.75rem;color:var(--muted);margin-top:4px">${army.members?.length ?? 0} membre(s)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">`;
+
+    if (army.rank === 'general' || army.rank === 'officer') {
+        html += `<button onclick="promptInviteToArmy(${army.id})" class="btn btn-xs btn-outline-light">+ Inviter</button>`;
+    }
+    if (army.rank === 'general') {
+        html += `<button onclick="promptPromote(${army.id})" class="btn btn-xs" style="background:#1a1a2a;border:1px solid #445;color:#aab">Promouvoir officier</button>
+                 <button onclick="promptTransferCommand(${army.id})" class="btn btn-xs" style="background:#2a1a10;border:1px solid #843;color:#ca8">Transférer commandement</button>`;
+    }
+    html += `<button onclick="leaveArmy(${army.id})" class="btn btn-xs" style="background:#2a1010;border:1px solid #602020;color:#c06060">Quitter</button>`;
+    html += `</div></div>`;
+    return html;
+}
+
+function renderGroupSection(group) {
+    let html = `<div class="row-item" style="flex-direction:column;align-items:flex-start">
+        <div style="display:flex;justify-content:space-between;width:100%">
+            <strong>🛡 ${group.name}</strong>
+            <span style="font-size:.75rem;color:#a89060">${group.is_leader ? '👑 Chef' : '⚔ Membre'}</span>
+        </div>
+        <div style="font-size:.75rem;color:var(--muted);margin-top:2px">${group.members?.length ?? 0} membre(s)</div>`;
+
+    if (group.is_leader) {
+        html += `<div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap">
+            <button onclick="promptInviteToGroup(${group.id})" class="btn btn-xs btn-outline-light">+ Inviter</button>
+        </div>`;
+    } else {
+        const followLabel = group.follow ? '🔗 Suivre chef (ON)' : '🔗 Suivre chef (OFF)';
+        html += `<div style="margin-top:6px;display:flex;gap:4px">
+            <button onclick="toggleFollow(${group.id})" class="btn btn-xs ${group.follow?'btn-warning':'btn-outline-light'}">${followLabel}</button>
+        </div>`;
+    }
+
+    if (group.members?.length > 0) {
+        html += `<div style="margin-top:6px;font-size:.75rem;width:100%">`;
+        group.members.forEach(m => {
+            html += `<div style="display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid #1a1a1a">
+                <span>${m.character_name}</span>
+                <span style="color:var(--muted)">${m.follow_leader ? '🔗' : ''}</span>
+            </div>`;
+        });
+        html += '</div>';
+    }
+
+    html += `<div style="margin-top:6px">
+        <button onclick="leaveGroup(${group.id})" class="btn btn-xs" style="background:#2a1010;border:1px solid #602020;color:#c06060">Quitter le groupe</button>
+    </div></div>`;
+    return html;
+}
+
+function renderNearbyEnemyGroups(myGroup) {
+    const nearbyGroups = state.nearbyMilitaryGroups || [];
+    if (!nearbyGroups.length) return '';
+
+    let html = `<div class="row-item"><strong>👁 Groupes proches</strong></div>`;
+    nearbyGroups.forEach(g => {
+        html += `<div class="row-item" style="font-size:.8rem">
+            <div style="flex:1">${g.name} (${g.member_count} membres) — ${g.army_name || 'indépendant'}</div>
+            <div style="display:flex;gap:4px">
+                <button onclick="observeGroup(${g.id})" class="btn btn-xs btn-outline-light">Observer</button>
+                ${myGroup ? `
+                <button onclick="engageGroup(${g.id})" class="btn btn-xs" style="background:#2a1010;border:1px solid #802020;color:#e06060">Engager</button>
+                <button onclick="ambushGroup(${g.id})" class="btn btn-xs" style="background:#1a1520;border:1px solid #604080;color:#a080c0">Embuscade</button>` : ''}
+            </div>
+        </div>`;
+    });
+    return html;
+}
+
+// ── Actions militaires ──────────────────────────────────────────────────
+
+async function promptCreateArmy() {
+    const name = prompt('Nom de votre armée :');
+    if (!name?.trim()) return;
+    try {
+        const data = await api('armies', { method: 'POST', body: JSON.stringify({ name }) });
+        if (state.military) state.military.army = data.army;
+        log(`Armée "${data.army?.name}" créée.`);
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function promptCreateGroup() {
+    const name = prompt('Nom de votre groupe militaire :');
+    if (!name?.trim()) return;
+    try {
+        const data = await api('military-groups', { method: 'POST', body: JSON.stringify({ name }) });
+        if (state.military) state.military.group = data.group;
+        log(`Groupe "${data.group?.name}" créé.`);
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function promptInviteToArmy(armyId) {
+    const name = prompt('Nom du personnage à inviter dans l\'armée :');
+    if (!name?.trim()) return;
+    try {
+        await api(`armies/${armyId}/invite`, { method: 'POST', body: JSON.stringify({ character_name: name }) });
+        log(`Invitation envoyée à ${name}.`);
+    } catch (e) { log(e.message); }
+}
+
+async function promptInviteToGroup(groupId) {
+    const name = prompt('Nom du personnage à inviter dans le groupe :');
+    if (!name?.trim()) return;
+    try {
+        await api(`military-groups/${groupId}/invite`, { method: 'POST', body: JSON.stringify({ character_name: name }) });
+        log(`Invitation envoyée à ${name}.`);
+    } catch (e) { log(e.message); }
+}
+
+async function promptPromote(armyId) {
+    const name = prompt('Nom du soldat à promouvoir officier :');
+    if (!name?.trim()) return;
+    try {
+        await api(`armies/${armyId}/promote`, { method: 'POST', body: JSON.stringify({ character_name: name }) });
+        log(`${name} promu officier.`);
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function promptTransferCommand(armyId) {
+    const name = prompt('Nom du personnage à qui transférer le commandement :');
+    if (!name?.trim()) return;
+    try {
+        await api(`armies/${armyId}/transfer-command`, { method: 'POST', body: JSON.stringify({ character_name: name }) });
+        log(`Commandement transféré à ${name}.`);
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function leaveArmy(armyId) {
+    if (!confirm('Quitter l\'armée ?')) return;
+    try {
+        await api(`armies/${armyId}/leave`, { method: 'POST' });
+        log('Vous avez quitté l\'armée.');
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function leaveGroup(groupId) {
+    if (!confirm('Quitter le groupe ?')) return;
+    try {
+        await api(`military-groups/${groupId}/leave`, { method: 'POST' });
+        log('Vous avez quitté le groupe.');
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function toggleFollow(groupId) {
+    try {
+        const data = await api(`military-groups/${groupId}/follow`, { method: 'POST' });
+        log(data.following ? 'Vous suivez maintenant le chef.' : 'Vous ne suivez plus le chef.');
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function acceptMilInvitation(id) {
+    try {
+        await api(`military/invitations/${id}/accept`, { method: 'POST' });
+        log('Invitation acceptée.');
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function declineMilInvitation(id) {
+    try {
+        await api(`military/invitations/${id}/decline`, { method: 'POST' });
+        log('Invitation refusée.');
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function observeGroup(groupId) {
+    try {
+        const data = await api(`military/observe/${groupId}`);
+        const o = data.observation;
+        const msg = `${o.name} (${o.army_name || 'indépendant'}) — Chef: ${o.leader_name} — ${o.member_count} membres — Puissance: ${o.total_power} — HP: ${o.total_hp}`;
+        log(`[Observation] ${msg}`);
+    } catch (e) { log(e.message); }
+}
+
+async function engageGroup(groupId) {
+    if (!confirm('Engager le combat ? Le premier round sera résolu dans 1 heure.')) return;
+    try {
+        const data = await api(`military/engage/${groupId}`, { method: 'POST' });
+        const r = data.result;
+        log(`[Combat] ${r.message}`);
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function ambushGroup(groupId) {
+    if (!confirm('Lancer une embuscade ? Le premier round sera résolu dans 1 heure.')) return;
+    try {
+        const data = await api(`military/ambush/${groupId}`, { method: 'POST' });
+        const r = data.result;
+        log(`[Embuscade] ${r.message}`);
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function releasePrisoner(prisonerId) {
+    try {
+        await api(`military/prisoners/${prisonerId}/release`, { method: 'POST' });
+        log('Prisonnier libéré.');
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function lootPrisoner(prisonerId) {
+    if (!confirm('Piller l\'équipement du prisonnier ?')) return;
+    try {
+        const data = await api(`military/prisoners/${prisonerId}/loot`, { method: 'POST' });
+        log(`Pillé : ${data.looted?.join(', ') || 'rien'}.`);
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
 // Re-render du bon onglet quand on switch (sans re-fetcher l'état)
 document.querySelectorAll('#gameTabs button[data-bs-toggle="tab"]').forEach(btn => {
     btn.addEventListener('shown.bs.tab', () => renderActiveTab());
 });
 
 setInterval(draw, 250);
-setInterval(refreshAll, 10000);
+setInterval(refreshMovement, 10000);
 refreshAll();

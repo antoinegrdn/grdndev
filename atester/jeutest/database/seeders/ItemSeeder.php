@@ -66,7 +66,6 @@ class ItemSeeder extends Seeder
                 'type'         => 'resource',
                 'resource_id'  => $resource->id,
                 'weight'       => $weight,
-                'base_quality' => 1,
             ]);
         }
     }
@@ -115,7 +114,6 @@ class ItemSeeder extends Seeder
                 'name'         => $name,
                 'type'         => 'craft',
                 'weight'       => $weight,
-                'base_quality' => 1,
                 'meta'         => $meta,
             ]);
         }
@@ -150,7 +148,6 @@ class ItemSeeder extends Seeder
                 'name'         => $name,
                 'type'         => 'tool',
                 'weight'       => $weight,
-                'base_quality' => 1,
                 'durability'   => $durability,
                 'meta'         => [
                     'slot'               => 'outil',
@@ -186,7 +183,6 @@ class ItemSeeder extends Seeder
                 'name'         => $name,
                 'type'         => 'weapon',
                 'weight'       => $weight,
-                'base_quality' => 1,
                 'durability'   => 100,
                 'meta'         => ['slot' => $slot, 'effet_1' => $e1, 'valeur_1' => $v1, 'effet_2' => $e2, 'valeur_2' => $v2],
             ]);
@@ -216,7 +212,6 @@ class ItemSeeder extends Seeder
                 'name'         => $name,
                 'type'         => 'armor',
                 'weight'       => $weight,
-                'base_quality' => 1,
                 'durability'   => 100,
                 'meta'         => ['slot' => $slot, 'effet_1' => $e1, 'valeur_1' => $v1, 'armure' => $armure],
             ]);
@@ -264,7 +259,6 @@ class ItemSeeder extends Seeder
                 'name'         => $name,
                 'type'         => 'plan',
                 'weight'       => 0.1,
-                'base_quality' => 1,
                 'meta'         => [
                     'building_key'           => $buildingKey,
                     'categorie'              => $categorie,
@@ -291,7 +285,6 @@ class ItemSeeder extends Seeder
                 'name'         => $name,
                 'type'         => 'document',
                 'weight'       => 0.1,
-                'base_quality' => 1,
                 'meta'         => ['rarity' => $rarity],
             ]);
         }

@@ -31,9 +31,6 @@ class CharacterService
                 } else {
                     // Vivant OU mort dans la fenêtre → retourner tel quel
                     $this->ensureSkills($existing);
-                    if (!$existing->died_at) {
-                        $this->ensureStarterTools($existing);
-                    }
                     return $existing->fresh(['inventory.item', 'skills.profession']);
                 }
             }
@@ -60,30 +57,9 @@ class CharacterService
             }
 
             $this->ensureSkills($character);
-            $this->ensureStarterTools($character);
 
             return $character->fresh(['inventory.item', 'skills.profession']);
         });
-    }
-
-    private function ensureStarterTools(GameCharacter $character): void
-    {
-        $inventory = app(InventoryService::class);
-
-        foreach (['stone_axe', 'stone_pickaxe', 'stone_shovel'] as $key) {
-            $hasTool = $character->inventory()
-                ->whereHas('item', fn ($query) => $query->where('key', $key))
-                ->exists();
-
-            if ($hasTool) {
-                continue;
-            }
-
-            $item = Item::where('key', $key)->first();
-            if ($item) {
-                $inventory->add($character, $item, 1, 30, $item->durability);
-            }
-        }
     }
 
     /**

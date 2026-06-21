@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['building_id', 'item_id', 'quantity', 'quality', 'durability'])]
+#[Fillable(['building_id', 'item_id', 'quantity', 'durability'])]
 class BuildingInventory extends Model
 {
     public function item(): BelongsTo

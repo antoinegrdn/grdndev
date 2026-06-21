@@ -5,19 +5,20 @@ namespace App\Services;
 use App\Models\MapTile;
 use App\Models\Resource;
 use App\Support\WorldScale;
+use App\Services\GatheringService;
 
 class MapColorResourceService
 {
-    private const COMMON_GATHERABLE_RESOURCES = ['branches', 'plant_fibers', 'stone'];
+    private const COMMON_GATHERABLE_RESOURCES = [];
 
     private const BIOMES = [
-        'water' => ['label' => 'EAU', 'quality' => [1, 20], 'resources' => []],
-        'forest' => ['label' => 'FORET', 'quality' => [5, 35], 'resources' => ['wood', 'branches']],
-        'dense_forest' => ['label' => 'FORET DENSE', 'quality' => [15, 45], 'resources' => ['wood', 'branches']],
-        'plain' => ['label' => 'PRAIRIE', 'quality' => [5, 35], 'resources' => ['plant_fibers', 'herbs']],
-        'mountain' => ['label' => 'MONTAGNE', 'quality' => [10, 45], 'resources' => ['stone', 'copper', 'iron']],
-        'sand' => ['label' => 'SABLE', 'quality' => [5, 35], 'resources' => ['sand']],
-        'clay' => ['label' => 'ARGILE', 'quality' => [5, 35], 'resources' => ['clay']],
+        'water'        => ['label' => 'EAU',         'quality' => [1,  20], 'resources' => ['RES-013']],
+        'forest'       => ['label' => 'FORET',       'quality' => [5,  35], 'resources' => ['RES-006', 'RES-037', 'RES-007', 'RES-008', 'RES-009', 'RES-010', 'RES-020', 'RES-022']],
+        'dense_forest' => ['label' => 'FORET DENSE', 'quality' => [15, 45], 'resources' => ['RES-006', 'RES-037', 'RES-007', 'RES-008', 'RES-009', 'RES-010', 'RES-022']],
+        'plain'        => ['label' => 'PRAIRIE',     'quality' => [5,  35], 'resources' => ['RES-037', 'RES-017', 'RES-014', 'RES-020', 'RES-021']],
+        'mountain'     => ['label' => 'MONTAGNE',    'quality' => [10, 45], 'resources' => ['RES-001', 'RES-002', 'RES-003', 'RES-004', 'RES-005', 'RES-036', 'RES-040']],
+        'sand'         => ['label' => 'SABLE',       'quality' => [5,  35], 'resources' => ['RES-037']],
+        'clay'         => ['label' => 'ARGILE',      'quality' => [5,  35], 'resources' => ['RES-037']],
     ];
 
     private const BIOME_COLORS = [
@@ -72,11 +73,12 @@ class MapColorResourceService
                 }
 
                 return [
-                    'key' => $resource->key,
-                    'name' => $resource->name,
-                    'biome' => $biome['key'],
-                    'biome_label' => $biome['label'],
-                    'quality' => $this->qualityForBiome($tile, $key, $biome['key']),
+                    'key'           => $resource->key,
+                    'name'          => $resource->name,
+                    'biome'         => $biome['key'],
+                    'biome_label'   => $biome['label'],
+                    'quality'       => $this->qualityForBiome($tile, $key, $biome['key']),
+                    'profession_key' => GatheringService::PROFESSION_BY_RESOURCE[$key] ?? null,
                 ];
             })
             ->filter()

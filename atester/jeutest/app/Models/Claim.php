@@ -20,6 +20,11 @@ class Claim extends Model
         return $this->hasMany(ClaimBuilding::class);
     }
 
+    public function parcels(): HasMany
+    {
+        return $this->hasMany(ClaimParcel::class);
+    }
+
     public function inventory(): HasMany
     {
         return $this->hasMany(ClaimInventory::class);

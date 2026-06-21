@@ -249,5 +249,38 @@ class RecipeSeeder extends Seeder
                 }
             }
         }
+
+        $this->buildingRecipes();
+    }
+
+    private function buildingRecipes(): void
+    {
+        // Recettes de construction dans les claims (type=building, result_building_key = clé dans BuildingService::DEFINITIONS)
+        $buildings = [
+            // [key, name, result_building_key, craft_seconds, ingredients = [[item_key, qty], ...]]
+            ['BUILD-chest', 'Coffre de chantier', 'chest', 30, []],
+        ];
+
+        foreach ($buildings as [$key, $name, $buildingKey, $seconds, $ingredients]) {
+            $recipe = Recipe::updateOrCreate(['key' => $key], [
+                'name'                => $name,
+                'type'                => 'building',
+                'result_building_key' => $buildingKey,
+                'result_item_id'      => null,
+                'result_quantity'     => 1,
+                'craft_seconds'       => $seconds,
+                'required_level'      => 0,
+                'profession_id'       => null,
+                'station_key'         => null,
+            ]);
+
+            $recipe->ingredients()->delete();
+            foreach ($ingredients as [$itemKey, $qty]) {
+                $itemId = Item::where('key', $itemKey)->value('id');
+                if ($itemId) {
+                    $recipe->ingredients()->create(['item_id' => $itemId, 'quantity' => $qty]);
+                }
+            }
+        }
     }
 }

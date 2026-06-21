@@ -8,6 +8,7 @@ use App\Models\Inventory;
 use App\Models\Item;
 use App\Models\Trade;
 use App\Models\TradeSlot;
+use App\Services\StatService;
 use Illuminate\Support\Facades\DB;
 
 class TradeService
@@ -21,13 +22,12 @@ class TradeService
         ]);
     }
 
-    public function addItemSlot(Trade $trade, GameCharacter $character, int $itemId, int $quantity, ?int $quality): TradeSlot
+    public function addItemSlot(Trade $trade, GameCharacter $character, int $itemId, int $quantity): TradeSlot
     {
         $side = $this->sideFor($trade, $character);
 
         $inv = Inventory::where('character_id', $character->id)
             ->where('item_id', $itemId)
-            ->when($quality, fn ($q) => $q->where('quality', $quality))
             ->first();
 
         abort_if(!$inv || $inv->quantity < $quantity, 422, 'Inventaire insuffisant.');
@@ -40,7 +40,6 @@ class TradeService
             'type'     => 'item',
             'item_id'  => $itemId,
             'quantity' => $quantity,
-            'quality'  => $quality,
         ]);
     }
 
@@ -113,7 +112,7 @@ class TradeService
                 $to   = $slot->side === 'initiator' ? $receiver  : $initiator;
 
                 if ($slot->type === 'item') {
-                    $this->transferItem($from, $to, $slot->item_id, $slot->quantity, $slot->quality);
+                    $this->transferItem($from, $to, $slot->item_id, $slot->quantity);
                 } elseif ($slot->type === 'parcelle') {
                     ClaimBuilding::where('id', $slot->claim_building_id)
                         ->where('owner_id', $from->user_id)
@@ -128,14 +127,16 @@ class TradeService
             }
 
             $trade->update(['status' => 'confirmed']);
+
+            app(StatService::class)->addXp($initiator, 'charisme', 80);
+            app(StatService::class)->addXp($receiver, 'charisme', 80);
         });
     }
 
-    private function transferItem(GameCharacter $from, GameCharacter $to, int $itemId, int $qty, ?int $quality): void
+    private function transferItem(GameCharacter $from, GameCharacter $to, int $itemId, int $qty): void
     {
         $source = Inventory::where('character_id', $from->id)
             ->where('item_id', $itemId)
-            ->when($quality, fn ($q) => $q->where('quality', $quality))
             ->lockForUpdate()
             ->first();
 
@@ -146,7 +147,6 @@ class TradeService
         $dest = Inventory::firstOrNew([
             'character_id' => $to->id,
             'item_id'      => $itemId,
-            'quality'      => $quality ?? 1,
             'building_id'  => null,
         ]);
         $dest->quantity = ($dest->quantity ?? 0) + $qty;

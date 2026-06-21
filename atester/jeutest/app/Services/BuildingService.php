@@ -9,6 +9,7 @@ use App\Models\MiningAction;
 use App\Models\Recipe;
 use App\Models\Territory;
 use App\Services\GuildService;
+use App\Services\StatService;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -96,7 +97,6 @@ class BuildingService
                 'width_tiles' => $definition['width'],
                 'height_tiles' => $definition['height'],
                 'region_id' => app(WorldGeneratorService::class)->regionForPoint($originX, $originY)?->id,
-                'quality' => $this->buildingQuality($character, $recipe),
                 'storage_capacity' => $definition['storage'],
                 'storage_slots' => $definition['slots'],
                 'durability' => $definition['durability'],
@@ -104,6 +104,7 @@ class BuildingService
             ]);
 
             app(ProgressionService::class)->addXp($character, 'builder', 35);
+            app(StatService::class)->addXp($character, 'force', 50);
             $this->recalculateCity($city ?: $building->city);
 
             return $building;
@@ -201,14 +202,6 @@ class BuildingService
         $closestY = max($top, min($py, $bottom));
 
         return hypot($px - $closestX, $py - $closestY) <= 1.5;
-    }
-
-    private function buildingQuality(GameCharacter $character, Recipe $recipe): int
-    {
-        $professionKey = $recipe->profession?->key ?? 'builder';
-        $level = app(ProgressionService::class)->level($character, $professionKey);
-
-        return max(1, min(100, 30 + $level + random_int(-2, 2)));
     }
 
     private function cityFor(GameCharacter $character, string $buildingKey, float $x, float $y): ?City

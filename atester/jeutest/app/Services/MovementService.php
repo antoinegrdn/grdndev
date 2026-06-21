@@ -6,6 +6,7 @@ use App\Models\GameCharacter;
 use App\Models\Building;
 use App\Models\MiningAction;
 use App\Models\Movement;
+use App\Services\StatService;
 use App\Support\WorldScale;
 use Carbon\CarbonImmutable;
 use RuntimeException;
@@ -34,9 +35,7 @@ class MovementService
         if (MiningAction::where('user_id', $character->user_id)->where('completed', false)->exists()) {
             throw new \RuntimeException('Vous etes occupe a miner.');
         }
-        if (app(GatheringService::class)->activeFor($character)) {
-            throw new RuntimeException('Vous etes occupe a recolter.');
-        }
+        app(GatheringService::class)->cancelIfActive($character);
 
         $world = app(WorldGeneratorService::class);
 
@@ -66,6 +65,51 @@ class MovementService
         ])->save();
 
         return $movement;
+    }
+
+    public function stop(GameCharacter $character): void
+    {
+        $this->completeIfArrived($character);
+        $character = $character->fresh();
+
+        $movement = Movement::where('character_id', $character->id)
+            ->whereNull('completed_at')->latest()->first();
+
+        if (! $movement) {
+            throw new RuntimeException('Aucun trajet en cours.');
+        }
+
+        $this->freezeAt($character, $movement);
+    }
+
+    public function stopIfActive(GameCharacter $character): void
+    {
+        $this->completeIfArrived($character);
+        $character = $character->fresh();
+
+        $movement = Movement::where('character_id', $character->id)
+            ->whereNull('completed_at')->latest()->first();
+
+        if ($movement) {
+            $this->freezeAt($character, $movement);
+        }
+    }
+
+    private function freezeAt(GameCharacter $character, Movement $movement): void
+    {
+        [$x, $y] = $this->positionAlongPath($movement, CarbonImmutable::now());
+
+        $movement->forceFill(['completed_at' => now()])->save();
+        $character->forceFill([
+            'x' => (int) floor($x),
+            'y' => (int) floor($y),
+            'precise_x' => $x,
+            'precise_y' => $y,
+            'destination_x' => null,
+            'destination_y' => null,
+            'movement_started_at' => null,
+            'movement_ends_at' => null,
+        ])->save();
     }
 
     public function toggleRun(GameCharacter $character): Movement
@@ -103,6 +147,17 @@ class MovementService
                 'movement_started_at' => null,
                 'movement_ends_at' => null,
             ])->save();
+
+            $distanceKm = hypot(
+                (float) $movement->to_x - (float) $movement->from_x,
+                (float) $movement->to_y - (float) $movement->from_y
+            );
+            if ($distanceKm > 0) {
+                app(StatService::class)->addXp($character, 'agilite', max(1, (int) round($distanceKm * 20)));
+            }
+            if ($distanceKm >= 5) {
+                app(StatService::class)->addXp($character, 'endurance', 25);
+            }
         } elseif ($movement) {
             [$x, $y] = $this->positionAlongPath($movement, CarbonImmutable::now());
             $character->forceFill([

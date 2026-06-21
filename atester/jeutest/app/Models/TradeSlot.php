@@ -9,7 +9,7 @@ class TradeSlot extends Model
 {
     protected $fillable = [
         'trade_id', 'side', 'type',
-        'item_id', 'quantity', 'quality',
+        'item_id', 'quantity',
         'claim_building_id',
     ];
 

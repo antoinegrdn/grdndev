@@ -142,7 +142,6 @@ class DatabaseSeeder extends Seeder
                 'type' => 'resource',
                 'resource_id' => $resource->id,
                 'weight' => $resource->base_weight,
-                'base_quality' => 25,
             ]);
         }
 
@@ -163,7 +162,6 @@ class DatabaseSeeder extends Seeder
                 'name' => $row[1],
                 'type' => $row[2],
                 'weight' => $row[3],
-                'base_quality' => 35,
                 'durability' => $row[4] ?? null,
                 'efficiency' => $row[5] ?? 1,
             ]);
