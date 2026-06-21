@@ -4101,7 +4101,8 @@ function renderNearbyEnemyGroups(myGroup) {
                 <button onclick="observeGroup(${g.id})" class="btn btn-xs btn-outline-light">Observer</button>
                 ${myGroup ? `
                 <button onclick="engageGroup(${g.id})" class="btn btn-xs" style="background:#2a1010;border:1px solid #802020;color:#e06060">Engager</button>
-                <button onclick="ambushGroup(${g.id})" class="btn btn-xs" style="background:#1a1520;border:1px solid #604080;color:#a080c0">Embuscade</button>` : ''}
+                <button onclick="ambushGroup(${g.id})" class="btn btn-xs" style="background:#1a1520;border:1px solid #604080;color:#a080c0">Embuscade</button>
+                <button onclick="interceptGroup(${g.id})" class="btn btn-xs" style="background:#101a2a;border:1px solid #204080;color:#6090e0">Intercepter</button>` : ''}
             </div>
         </div>`;
     });
@@ -4237,6 +4238,16 @@ async function ambushGroup(groupId) {
         const data = await api(`military/ambush/${groupId}`, { method: 'POST' });
         const r = data.result;
         log(`[Embuscade] ${r.message}`);
+        openMilitaryTab();
+    } catch (e) { log(e.message); }
+}
+
+async function interceptGroup(groupId) {
+    if (!confirm('Intercepter ce groupe ? +25% de puissance au premier round.')) return;
+    try {
+        const data = await api(`military/intercept/${groupId}`, { method: 'POST' });
+        const r = data.result;
+        log(`[Interception] ${r.message}`);
         openMilitaryTab();
     } catch (e) { log(e.message); }
 }

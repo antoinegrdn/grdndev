@@ -255,6 +255,11 @@ class GatheringService
         $quantity = random_int($min, $max) + intdiv($toolBonus, 4);
         $quantity += (int) floor($quantity * $quantityBonusPercent / 100);
 
+        $px = (float) ($character->precise_x ?? $character->x);
+        $py = (float) ($character->precise_y ?? $character->y);
+        $parcelMultiplier = app(\App\Services\ClaimService::class)->gatherBonusMultiplier($character, $px, $py);
+        $quantity = (int) round($quantity * $parcelMultiplier);
+
         return [
             'quantity' => max(1, $quantity),
         ];

@@ -97,11 +97,22 @@ class CombatService
             return;
         }
 
-        $atkStats = $this->groupStats($atkGroup);
-        $defStats = $this->groupStats($defGroup);
+        $atkStats     = $this->groupStats($atkGroup);
+        $defStats     = $this->groupStats($defGroup);
+        $isFirstRound = $log->round_count === 0;
+        $actionType   = $log->action_type;
 
         $dmgOnDef = (int) round($atkStats['power'] * (1 + mt_rand(-20, 20) / 100));
         $dmgOnAtk = (int) round($defStats['power'] * (1 + mt_rand(-20, 20) / 100));
+
+        // Ambush: défenseur surpris, ne riposte pas au premier round
+        if ($actionType === 'ambush' && $isFirstRound) {
+            $dmgOnAtk = 0;
+        }
+        // Intercept: attaquant a l'initiative, +25% de puissance au premier round
+        if ($actionType === 'intercept' && $isFirstRound) {
+            $dmgOnDef = (int) round($dmgOnDef * 1.25);
+        }
 
         $this->applyDamageToMembers($atkGroup, $dmgOnAtk);
         $this->applyDamageToMembers($defGroup, $dmgOnDef);
@@ -118,6 +129,8 @@ class CombatService
             'def_dmg'   => $dmgOnAtk,
             'atk_alive' => $atkAlive,
             'def_alive' => $defAlive,
+            'note'      => ($actionType === 'ambush' && $isFirstRound) ? 'Surprise — défenseur tétanisé'
+                         : (($actionType === 'intercept' && $isFirstRound) ? 'Interception — initiative attaquant' : null),
         ];
 
         $details = $log->details ?? [];

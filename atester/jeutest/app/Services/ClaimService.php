@@ -231,6 +231,11 @@ class ClaimService
             return;
         }
 
+        // Parcelle assignée → accès au coffre
+        if ($this->hasParcelAccess($character, $claim)) {
+            return;
+        }
+
         $ownerChar = GameCharacter::where('user_id', $claim->owner_id)->whereNull('died_at')->first();
         if (! $ownerChar) {
             throw new RuntimeException('Le propriétaire du claim est introuvable.');
@@ -248,6 +253,47 @@ class ClaimService
         if (! $isMember) {
             throw new RuntimeException('Vous devez être membre de la guilde de ce claim pour déposer des matériaux.');
         }
+    }
+
+    public function hasParcelAccess(GameCharacter $character, Claim $claim): bool
+    {
+        return ClaimParcel::where('claim_id', $claim->id)
+            ->where('owner_id', $character->user_id)
+            ->exists();
+    }
+
+    /**
+     * Bonus de récolte accordé par une parcelle atelier/champ dans un claim
+     * autour de la position (px, py). Retourne un multiplicateur (ex: 1.20).
+     */
+    public function gatherBonusMultiplier(GameCharacter $character, float $px, float $py): float
+    {
+        $bonusByType = ['atelier' => 0.20, 'champ' => 0.15];
+
+        $nearbyClaims = Claim::where('owner_id', '!=', null)
+            ->whereBetween('x', [$px - 30, $px + 30])
+            ->whereBetween('y', [$py - 30, $py + 30])
+            ->pluck('id');
+
+        if ($nearbyClaims->isEmpty()) return 1.0;
+
+        $parcel = ClaimParcel::whereIn('claim_id', $nearbyClaims)
+            ->where('owner_id', $character->user_id)
+            ->whereIn('type', array_keys($bonusByType))
+            ->first();
+
+        if (! $parcel) return 1.0;
+
+        $claim = Claim::find($parcel->claim_id);
+        if (! $claim) return 1.0;
+
+        // Vérifie que px/py est dans le claim
+        if ($px < (float) $claim->x || $px > (float) $claim->x + (float) $claim->width_tiles ||
+            $py < (float) $claim->y || $py > (float) $claim->y + (float) $claim->height_tiles) {
+            return 1.0;
+        }
+
+        return 1.0 + ($bonusByType[$parcel->type] ?? 0.0);
     }
 
     public function createParcel(GameCharacter $character, Claim $claim, string $type): ClaimParcel
