@@ -254,8 +254,9 @@ async function refreshAll() {
 
     // Choix de type Lykhan en attente après premier kill
     if (state.lykhan?.pending_choice) openLykhanChoiceModal();
-    state.guild         = data.guild || null;
-    state.military      = data.military || { army: null, group: null };
+    state.guild              = data.guild || null;
+    state.military           = data.military || { army: null, group: null };
+    state.nearbyMilitaryGroups = data.military?.nearby_groups || [];
     state.stats         = data.stats || null;
     state.computedStats = data.computed_stats || null;
     state.race          = data.race || null;
@@ -1018,8 +1019,9 @@ async function refreshMovement() {
     state.heldCartes       = data.held_cartes || [];
     state.lykhan           = data.lykhan || null;
     state.morsure          = data.lykhan?.morsure || null;
-    state.guild         = data.guild || null;
-    state.military      = data.military || { army: null, group: null };
+    state.guild              = data.guild || null;
+    state.military           = data.military || { army: null, group: null };
+    state.nearbyMilitaryGroups = data.military?.nearby_groups || [];
     state.stats         = data.stats || null;
     state.computedStats = data.computed_stats || null;
     state.race          = data.race || null;

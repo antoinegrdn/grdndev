@@ -1014,8 +1014,45 @@ class GameApiController extends Controller
             'group'         => $group
                 ? $armySvc->groupPayload($group->load(['members.character', 'leader']), $character)
                 : null,
-            'active_combat' => $activeCombat,
+            'active_combat'  => $activeCombat,
+            'nearby_groups'  => $this->nearbyMilitaryGroups($character, $group),
         ];
+    }
+
+    private function nearbyMilitaryGroups(GameCharacter $character, ?MilitaryGroup $myGroup): array
+    {
+        $px = (float) ($character->precise_x ?? $character->x);
+        $py = (float) ($character->precise_y ?? $character->y);
+
+        $nearbyCharIds = GameCharacter::query()
+            ->where('id', '!=', $character->id)
+            ->whereNull('died_at')
+            ->whereBetween('x', [(int) floor($px) - 15, (int) floor($px) + 15])
+            ->whereBetween('y', [(int) floor($py) - 15, (int) floor($py) + 15])
+            ->pluck('id');
+
+        if ($nearbyCharIds->isEmpty()) return [];
+
+        $groupIds = \App\Models\MilitaryGroupMember::whereIn('character_id', $nearbyCharIds)
+            ->pluck('group_id')
+            ->unique();
+
+        if ($myGroup) {
+            $groupIds = $groupIds->reject(fn ($id) => $id === $myGroup->id);
+        }
+
+        if ($groupIds->isEmpty()) return [];
+
+        return \App\Models\MilitaryGroup::whereIn('id', $groupIds)
+            ->with(['members', 'leader', 'army'])
+            ->get()
+            ->map(fn ($g) => [
+                'id'           => $g->id,
+                'name'         => $g->name,
+                'army_name'    => $g->army?->name,
+                'leader_name'  => $g->leader?->name,
+                'member_count' => $g->members->count(),
+            ])->values()->all();
     }
 
     private function guildPayload(GameCharacter $character): ?array

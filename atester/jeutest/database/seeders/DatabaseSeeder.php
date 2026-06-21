@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             RecipeSeeder::class,
             CityLevelSeeder::class,
             ZoneSeeder::class,
+            MiningZoneSeeder::class,
         ]);
     }
 
