@@ -1052,23 +1052,60 @@ async function refreshMovement() {
     await loadMap();
 }
 
+function activateMainTab(panelId) {
+    const trigger = document.querySelector(`[data-bs-target="#${panelId}"]`);
+    if (trigger) bootstrap.Tab.getOrCreateInstance(trigger).show();
+}
+
+function showFaireSub(sub) {
+    ['metiers', 'craft', 'build'].forEach(s => {
+        document.getElementById('faire-' + s)?.classList.toggle('d-none', s !== sub);
+    });
+    document.querySelectorAll('#panel-faire .sub-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.sub === sub);
+    });
+    renderActiveTab();
+}
+
+function showMondeSub(sub) {
+    ['ville', 'props', 'guilde'].forEach(s => {
+        document.getElementById('monde-' + s)?.classList.toggle('d-none', s !== sub);
+    });
+    document.querySelectorAll('#panel-monde .sub-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.sub === sub);
+    });
+}
+
 function isTabActive(paneId) {
-    return document.getElementById(paneId)?.classList.contains('active');
+    const faireActive = document.getElementById('panel-faire')?.classList.contains('active');
+    const mondeActive = document.getElementById('panel-monde')?.classList.contains('active');
+    switch (paneId) {
+        case 'skillsTab': return faireActive && !document.getElementById('faire-metiers')?.classList.contains('d-none');
+        case 'craftTab':  return faireActive && !document.getElementById('faire-craft')?.classList.contains('d-none');
+        case 'buildTab':  return faireActive && !document.getElementById('faire-build')?.classList.contains('d-none');
+        case 'cityTab':   return mondeActive  && !document.getElementById('monde-ville')?.classList.contains('d-none');
+        default:          return document.getElementById(paneId)?.classList.contains('active');
+    }
 }
 
 function renderActiveTab() {
-    if (isTabActive('skillsTab')) {
-        renderProfessionTree(state.skills, state.recipes, state.professionTree);
+    const faireActive = document.getElementById('panel-faire')?.classList.contains('active');
+    const mondeActive = document.getElementById('panel-monde')?.classList.contains('active');
+
+    if (faireActive) {
+        if (!document.getElementById('faire-metiers')?.classList.contains('d-none')) {
+            renderProfessionTree(state.skills, state.recipes, state.professionTree);
+        }
+        if (!document.getElementById('faire-craft')?.classList.contains('d-none')) {
+            const selectedKeys = new Set(state.professionSelection.selected || []);
+            const craftRecipes = state.recipes.filter(r => r.type === 'craft' && (!r.profession_key || selectedKeys.has(r.profession_key)));
+            renderCraftPanel(craftRecipes);
+        }
+        if (!document.getElementById('faire-build')?.classList.contains('d-none')) {
+            renderBuildMenu(state.recipes.filter(r => r.type === 'building'));
+        }
     }
-    if (isTabActive('craftTab')) {
-        const selectedKeys = new Set(state.professionSelection.selected || []);
-        const craftRecipes = state.recipes.filter(r => r.type === 'craft' && (!r.profession_key || selectedKeys.has(r.profession_key)));
-        renderCraftPanel(craftRecipes);
-    }
-    if (isTabActive('buildTab')) {
-        renderBuildMenu(state.recipes.filter(r => r.type === 'building'));
-    }
-    if (isTabActive('cityTab')) {
+    if (mondeActive && !document.getElementById('monde-ville')?.classList.contains('d-none')) {
         renderCityTab(state.character);
     }
 }
@@ -2340,7 +2377,7 @@ async function selectClaim(claim) {
 }
 
 function renderClaimPanel(claim) {
-    const panel = document.getElementById('claimPanel');
+    const panel = document.getElementById('claimOverlay');
     panel.classList.remove('d-none');
     document.getElementById('claimName').textContent = claim.name;
 
@@ -2571,7 +2608,7 @@ async function depositToClaimChest(claimId) {
 }
 
 function closeClaimPanel() {
-    document.getElementById('claimPanel')?.classList.add('d-none');
+    document.getElementById('claimOverlay')?.classList.add('d-none');
     state.selectedClaim = null;
 }
 
@@ -2588,7 +2625,7 @@ async function buildInClaim(claimId, recipeKey) {
 }
 
 function renderBuildingPanel(data) {
-    const panel = document.getElementById('buildingPanel');
+    const panel = document.getElementById('buildingOverlay');
     const building = data.building;
     panel.classList.remove('d-none');
     document.getElementById('buildingName').textContent = building.name;
@@ -2677,7 +2714,7 @@ async function transferBuildingStack(direction, stackId, quantity) {
 }
 
 function closeBuildingPanel() {
-    document.getElementById('buildingPanel').classList.add('d-none');
+    document.getElementById('buildingOverlay').classList.add('d-none');
     state.selectedBuilding = null;
     draw();
 }
@@ -2773,6 +2810,8 @@ async function gatherZoneResource(zoneCode, itemKey) {
 // ============================================================
 
 async function loadProperties() {
+    activateMainTab('panel-monde');
+    showMondeSub('props');
     try {
         const data = await api('properties');
         state.ownedProperties = data.properties || [];
@@ -3214,6 +3253,8 @@ async function refreshTradeState() {
 // ============================================================
 
 async function openGuildTab() {
+    activateMainTab('panel-monde');
+    showMondeSub('guilde');
     const el = document.getElementById('guildPanel');
     if (!el) return;
     el.innerHTML = '<div class="row-item"><small>Chargement...</small></div>';
@@ -3541,6 +3582,7 @@ async function confirmRace(raceKey) {
 // ============================================================
 
 function openStatsTab() {
+    activateMainTab('panel-stats');
     const el = document.getElementById('statsPanel');
     if (!el) return;
 
@@ -3923,6 +3965,7 @@ async function saveCombatConfig() {
 // ── Onglet Militaire ──────────────────────────────────────────────────────
 
 async function openMilitaryTab() {
+    activateMainTab('panel-combat');
     const el = document.getElementById('militaryPanel');
     if (!el) return;
     el.innerHTML = '<div class="row-item"><small>Chargement...</small></div>';

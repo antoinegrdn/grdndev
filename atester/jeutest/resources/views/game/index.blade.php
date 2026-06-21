@@ -4,15 +4,21 @@
 
 @section('body')
 <div class="game-shell">
-    <aside class="left-panel">
-        <div class="brand-row">
+
+    {{-- ═══ GAUCHE : Carte ═══ --}}
+    <div class="map-area">
+        <div class="map-header">
             <div>
                 <strong>Terres Lentes</strong>
-                <span id="coords">0,0</span>
+                <span id="coords" class="map-coords">0,0</span>
             </div>
-            <form method="post" action="{{ route('logout') }}">@csrf<button class="btn btn-sm btn-outline-light">Sortir</button></form>
+            <form method="post" action="{{ route('logout') }}">@csrf
+                <button class="btn btn-sm btn-outline-light">Sortir</button>
+            </form>
         </div>
+
         <canvas id="worldMap" width="760" height="620"></canvas>
+
         <div class="map-footer">
             <div class="map-footer-main">
                 <span id="tileInfo">Selectionnez une case.</span>
@@ -31,25 +37,62 @@
             </div>
             <div id="zonePanel" class="zone-panel d-none"></div>
         </div>
-    </aside>
 
+        <div id="log" class="map-log"></div>
+
+        {{-- Overlay bâtiment --}}
+        <div id="buildingOverlay" class="map-overlay d-none">
+            <div class="building-panel-head">
+                <div>
+                    <strong id="buildingName">Batiment</strong>
+                    <small id="buildingMeta"></small>
+                </div>
+                <button class="btn btn-sm btn-outline-light" onclick="closeBuildingPanel()">✕</button>
+            </div>
+            <div id="buildingActions" class="building-actions"></div>
+            <div id="buildingStorage" class="building-storage"></div>
+            <div id="marketPanel" class="d-none"></div>
+            <div id="mintPanel" class="d-none"></div>
+        </div>
+
+        {{-- Overlay claim --}}
+        <div id="claimOverlay" class="map-overlay map-overlay-claim d-none">
+            <div class="building-panel-head">
+                <div>
+                    <strong id="claimName">Claim</strong>
+                    <small id="claimMeta"></small>
+                </div>
+                <button class="btn btn-sm btn-outline-light" onclick="closeClaimPanel()">✕</button>
+            </div>
+            <div class="claim-capacity"><div id="claimCapacityBar"></div></div>
+            <div id="claimBuildings" class="claim-building-grid"></div>
+            <div id="claimChestSection"></div>
+            <div id="claimParcelsSection"></div>
+            <div id="claimBuildSection"></div>
+        </div>
+    </div>
+
+    {{-- ═══ DROITE : Panneau personnage ═══ --}}
     <section class="right-panel">
-        <div class="status-grid">
-            <div>
-                <span>Sante</span>
+
+        {{-- Bande de statuts compacte --}}
+        <div class="status-strip">
+            <div class="status-pill status-hp">
+                <span>HP</span>
                 <strong id="health">100</strong>
                 <div class="stat-mini-bar"><div class="stat-mini-bar-fill" id="healthBarFill" style="width:100%"></div></div>
             </div>
-            <div>
-                <span>Endurance</span>
+            <div class="status-pill status-end">
+                <span>End</span>
                 <strong id="endurance">100</strong>
                 <div class="stat-mini-bar"><div class="stat-mini-bar-fill" id="enduranceBarFill" style="width:100%"></div></div>
             </div>
-            <div><span>Faim</span><strong id="hunger">0</strong></div>
-            <div><span>Poids</span><strong id="weight">0/60</strong></div>
-            <div><span>Bourse</span><strong id="wallet">0cu</strong></div>
+            <div class="status-pill"><span>Faim</span><strong id="hunger">0</strong></div>
+            <div class="status-pill"><span>Poids</span><strong id="weight">0/60</strong></div>
+            <div class="status-pill status-wallet"><span>Bourse</span><strong id="wallet">0cu</strong></div>
         </div>
 
+        {{-- Bannière morsure + minage + race --}}
         <div id="morsureBar" class="morsure-banner d-none">
             <span style="font-size:1.4rem">🩸</span>
             <div>
@@ -69,51 +112,31 @@
             <small id="miningDetails"></small>
         </div>
 
-        <div id="buildingPanel" class="building-panel d-none">
-            <div class="building-panel-head">
-                <div>
-                    <strong id="buildingName">Batiment</strong>
-                    <small id="buildingMeta"></small>
-                </div>
-                <button class="btn btn-sm btn-outline-light" onclick="closeBuildingPanel()">Fermer</button>
-            </div>
-            <div id="buildingActions" class="building-actions"></div>
-            <div id="buildingStorage" class="building-storage"></div>
-            <div id="marketPanel" class="d-none"></div>
-            <div id="mintPanel" class="d-none"></div>
-        </div>
-
-        <div id="claimPanel" class="claim-panel d-none">
-            <div class="building-panel-head">
-                <div>
-                    <strong id="claimName">Claim</strong>
-                    <small id="claimMeta"></small>
-                </div>
-                <button class="btn btn-sm btn-outline-light" onclick="closeClaimPanel()">Fermer</button>
-            </div>
-            <div class="claim-capacity"><div id="claimCapacityBar"></div></div>
-            <div id="claimBuildings" class="claim-building-grid"></div>
-            <div id="claimChestSection"></div>
-            <div id="claimParcelsSection"></div>
-            <div id="claimBuildSection"></div>
-        </div>
-
         <div id="raceStatusBar" class="race-status-bar"></div>
 
-        <ul class="nav nav-tabs" id="gameTabs" role="tablist">
-            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#inventoryTab">Inventaire</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#skillsTab">Metiers</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#craftTab">Craft</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#buildTab">Build</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#cityTab">Ville</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#propertiesTab" onclick="loadProperties()">Proprietes</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#guildTab" onclick="openGuildTab()">Guilde</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#statsTab" onclick="openStatsTab()">Stats</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#militaryTab" onclick="openMilitaryTab()">Militaire</button></li>
-        </ul>
+        {{-- Navigation 5 onglets --}}
+        <nav class="game-nav" id="gameTabs">
+            <button class="nav-tab active" data-bs-toggle="tab" data-bs-target="#panel-sac">
+                <span class="nav-tab-icon">🎒</span><span class="nav-tab-label">Sac</span>
+            </button>
+            <button class="nav-tab" data-bs-toggle="tab" data-bs-target="#panel-faire" onclick="renderActiveTab()">
+                <span class="nav-tab-icon">⚒</span><span class="nav-tab-label">Faire</span>
+            </button>
+            <button class="nav-tab" data-bs-toggle="tab" data-bs-target="#panel-monde" onclick="renderCityTab(state.character)">
+                <span class="nav-tab-icon">🏛</span><span class="nav-tab-label">Monde</span>
+            </button>
+            <button class="nav-tab" data-bs-toggle="tab" data-bs-target="#panel-combat" onclick="openMilitaryTab()">
+                <span class="nav-tab-icon">⚔</span><span class="nav-tab-label">Combat</span>
+            </button>
+            <button class="nav-tab" data-bs-toggle="tab" data-bs-target="#panel-stats" onclick="openStatsTab()">
+                <span class="nav-tab-icon">📊</span><span class="nav-tab-label">Stats</span>
+            </button>
+        </nav>
 
-        <div class="tab-content">
-            <div class="tab-pane fade show active" id="inventoryTab">
+        <div class="tab-content right-tab-content">
+
+            {{-- SAC --}}
+            <div class="tab-pane fade show active" id="panel-sac">
                 <div id="nearbyPlayersPanel"></div>
                 <div class="px-2 pt-2">
                     <button class="btn btn-sm btn-outline-warning w-100" onclick="openTradeForm()">Proposer un echange</button>
@@ -122,16 +145,42 @@
                 <div id="groundLootPanel" class="px-2 pb-2"></div>
                 <div id="heldCartesPanel" class="px-2 pb-2"></div>
             </div>
-            <div class="tab-pane fade" id="skillsTab"><div id="skills" class="list-panel"></div></div>
-            <div class="tab-pane fade" id="craftTab"><div id="crafts" class="list-panel"></div></div>
-            <div class="tab-pane fade" id="buildTab"><div id="builds" class="build-panel"></div></div>
-            <div class="tab-pane fade" id="cityTab"><div id="city" class="list-panel"></div></div>
-            <div class="tab-pane fade" id="propertiesTab"><div id="properties" class="list-panel"></div></div>
-            <div class="tab-pane fade" id="guildTab"><div id="guildPanel" class="list-panel"></div></div>
-            <div class="tab-pane fade" id="statsTab"><div id="statsPanel" class="list-panel"></div></div>
-            <div class="tab-pane fade" id="militaryTab"><div id="militaryPanel" class="list-panel"></div></div>
+
+            {{-- FAIRE : Métiers / Craft / Build --}}
+            <div class="tab-pane fade" id="panel-faire">
+                <div class="sub-tabs">
+                    <button class="sub-tab active" data-sub="metiers" onclick="showFaireSub('metiers')">Métiers</button>
+                    <button class="sub-tab" data-sub="craft" onclick="showFaireSub('craft')">Craft</button>
+                    <button class="sub-tab" data-sub="build" onclick="showFaireSub('build')">Build</button>
+                </div>
+                <div id="faire-metiers"><div id="skills" class="list-panel"></div></div>
+                <div id="faire-craft" class="d-none"><div id="crafts" class="list-panel"></div></div>
+                <div id="faire-build" class="d-none"><div id="builds" class="build-panel"></div></div>
+            </div>
+
+            {{-- MONDE : Ville / Propriétés / Guilde --}}
+            <div class="tab-pane fade" id="panel-monde">
+                <div class="sub-tabs">
+                    <button class="sub-tab active" data-sub="ville" onclick="showMondeSub('ville'); renderCityTab(state.character)">Ville</button>
+                    <button class="sub-tab" data-sub="props" onclick="loadProperties()">Propriétés</button>
+                    <button class="sub-tab" data-sub="guilde" onclick="openGuildTab()">Guilde</button>
+                </div>
+                <div id="monde-ville"><div id="city" class="list-panel"></div></div>
+                <div id="monde-props" class="d-none"><div id="properties" class="list-panel"></div></div>
+                <div id="monde-guilde" class="d-none"><div id="guildPanel" class="list-panel"></div></div>
+            </div>
+
+            {{-- COMBAT : Militaire --}}
+            <div class="tab-pane fade" id="panel-combat">
+                <div id="militaryPanel" class="list-panel"></div>
+            </div>
+
+            {{-- STATS --}}
+            <div class="tab-pane fade" id="panel-stats">
+                <div id="statsPanel" class="list-panel"></div>
+            </div>
+
         </div>
-        <div id="log" class="event-log"></div>
     </section>
 </div>
 
@@ -159,7 +208,6 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body" id="tradeModalBody">
-                {{-- Initiate form --}}
                 <div id="tradeInitForm">
                     <p class="text-muted small">Proposez un echange a un joueur proche ou entrez son nom.</p>
                     <div id="tradeNearbyList" class="mb-2"></div>
@@ -168,7 +216,6 @@
                         <button class="btn btn-warning" onclick="initiateTradeByName()">Proposer</button>
                     </div>
                 </div>
-                {{-- Active trade view --}}
                 <div id="tradeActiveView" class="d-none">
                     <div id="tradeSidesContainer" class="row g-2 mb-2">
                         <div class="col-6">
@@ -204,7 +251,7 @@
     </div>
 </div>
 
-{{-- Écran de mort (overlay, caché par défaut) --}}
+{{-- Écran de mort --}}
 <div id="deathScreen" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.85); z-index:9999; align-items:center; justify-content:center;"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
