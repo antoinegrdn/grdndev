@@ -280,6 +280,7 @@ async function refreshAll() {
         if (data.mining_message !== state.lastMiningMessage) {
             state.lastMiningMessage = data.mining_message;
             log(`[Minage] ${data.mining_message}`);
+            showMiningNotif(data.mining_message);
         }
     }
     if (data.mining_result && !data.mining_message) {
@@ -431,6 +432,31 @@ function draw() {
     }
 
     drawNearbyPlayers(originX, originY, size);
+
+    // Draw enemy military group markers (⚔ diamond shape at leader position)
+    (state.nearbyMilitaryGroups || []).forEach(g => {
+        if (!g.px && !g.py) return;
+        const gp = worldToScreen(g.px, g.py, originX, originY, size);
+        const r = Math.max(5, 7 * state.zoom);
+        ctx.save();
+        ctx.fillStyle = 'rgba(200,60,60,0.85)';
+        ctx.strokeStyle = '#ff9090';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(gp.x, gp.y - r);
+        ctx.lineTo(gp.x + r, gp.y);
+        ctx.lineTo(gp.x, gp.y + r);
+        ctx.lineTo(gp.x - r, gp.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${Math.max(9, 11 * state.zoom)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('⚔', gp.x, gp.y);
+        ctx.restore();
+    });
 
     const player = worldToScreen(pos.x, pos.y, originX, originY, size);
     ctx.save();
@@ -1031,6 +1057,7 @@ async function refreshMovement() {
         if (data.mining_message !== state.lastMiningMessage) {
             state.lastMiningMessage = data.mining_message;
             log(`[Minage] ${data.mining_message}`);
+            showMiningNotif(data.mining_message);
         }
     }
     if (data.mining_result && !data.mining_message) {
@@ -2738,10 +2765,12 @@ function renderNearbyMiningZones(zones) {
             <strong>Gisement : ${label}</strong>
             <div style="font-size:.75rem;color:${color}">Réserve : ${z.quantite_restante}/${z.quantite_totale} (${pct}%)</div>
             <div>
-                ${!state.miningAction
-                    ? `<button class="btn btn-sm btn-outline-warning mt-1" onclick="mineZone(${z.id})">Extraire (1h)</button>`
-                    : `<span style="font-size:.75rem;color:var(--muted)">Extraction en cours...</span>`
-                }
+                ${(() => {
+                    const isMiner = state.professionSelection?.selected?.includes('miner');
+                    if (state.miningAction) return `<span style="font-size:.75rem;color:var(--muted)">Extraction en cours...</span>`;
+                    if (isMiner) return `<button class="btn btn-sm btn-outline-warning mt-1" onclick="mineZone(${z.id})">Extraire (1h)</button>`;
+                    return '';
+                })()}
             </div>
         </div>`;
     }).join('');
@@ -2757,6 +2786,20 @@ function renderNearbyMiningZones(zones) {
         panel.appendChild(section);
         panel.classList.remove('d-none');
     }
+}
+
+function showMiningNotif(msg) {
+    const el = document.getElementById('miningNotif') || (() => {
+        const d = document.createElement('div');
+        d.id = 'miningNotif';
+        d.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:999;background:#6a4a10;border:1px solid #c8a24a;color:#f0d890;padding:8px 14px;border-radius:6px;font-size:.85rem;max-width:260px;box-shadow:0 4px 16px rgba(0,0,0,.6)';
+        document.body.appendChild(d);
+        return d;
+    })();
+    el.textContent = `⛏ ${msg}`;
+    el.style.display = 'block';
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => { el.style.display = 'none'; }, 8000);
 }
 
 function renderZoneFeedback(zones, skills) {
@@ -3982,18 +4025,20 @@ async function openMilitaryTab() {
 
 async function fetchMyMilitary() {
     return {
-        army:          state.military?.army          || null,
-        group:         state.military?.group         || null,
-        active_combat: state.military?.active_combat || null,
+        army:           state.military?.army           || null,
+        group:          state.military?.group          || null,
+        active_combat:  state.military?.active_combat  || null,
+        recent_combats: state.military?.recent_combats || [],
     };
 }
 
 function renderMilitaryPanel(el, armyData, invData, prisonerData) {
-    const army         = armyData.army;
-    const group        = armyData.group;
-    const activeCombat = armyData.active_combat;
-    const invitations  = invData.invitations || [];
-    const prisoner     = prisonerData;
+    const army          = armyData.army;
+    const group         = armyData.group;
+    const activeCombat  = armyData.active_combat;
+    const recentCombats = armyData.recent_combats || [];
+    const invitations   = invData.invitations || [];
+    const prisoner      = prisonerData;
 
     let html = '';
 
@@ -4007,6 +4052,39 @@ function renderMilitaryPanel(el, armyData, invData, prisonerData) {
             <small>${activeCombat.attacker} vs ${activeCombat.defender}</small>
             <small style="color:var(--muted)">Prochain round : ${nextLabel}</small>
         </div>`;
+    }
+
+    // ── Combats récents (terminés) ──
+    if (recentCombats.length > 0) {
+        html += `<div class="row-item" style="flex-direction:column;align-items:flex-start;padding-bottom:2px">
+            <strong style="font-size:.8rem;color:var(--muted)">📜 Historique des combats</strong>
+        </div>`;
+        recentCombats.forEach(c => {
+            const typeLabel = c.type === 'ambush' ? 'Embuscade' : c.type === 'intercept' ? 'Interception' : 'Combat';
+            const winnerLabel = c.winner === 'attacker' ? c.attacker : c.winner === 'defender' ? c.defender : 'Nul';
+            const winColor = (c.winner === 'attacker' && c.attacker === group?.name) || (c.winner === 'defender' && c.defender === group?.name)
+                ? '#6ab56a' : '#c04040';
+            const roundsHtml = (c.rounds || []).map((r, i) =>
+                `<div style="font-size:.7rem;padding:2px 0;border-bottom:1px solid #222">
+                    Round ${i+1} : atq -${r.dmg_on_attacker ?? 0}HP / déf -${r.dmg_on_defender ?? 0}HP
+                    ${r.note ? `<span style="color:#a89060"> — ${r.note}</span>` : ''}
+                </div>`
+            ).join('');
+            const detailId = `cbt-detail-${c.id}`;
+            html += `<div class="row-item" style="flex-direction:column;align-items:flex-start;font-size:.8rem">
+                <div style="display:flex;justify-content:space-between;width:100%">
+                    <span>${typeLabel} : <strong>${c.attacker}</strong> vs <strong>${c.defender}</strong></span>
+                    <span style="color:${winColor};font-weight:bold">⚑ ${winnerLabel}</span>
+                </div>
+                <div style="margin-top:3px">
+                    <button onclick="document.getElementById('${detailId}').classList.toggle('d-none')"
+                        class="btn btn-xs" style="background:#1a1a1a;border:1px solid #333;color:#888;font-size:.7rem">
+                        ${c.rounds?.length ?? 0} rounds ▾
+                    </button>
+                </div>
+                <div id="${detailId}" class="d-none" style="width:100%;margin-top:4px">${roundsHtml}</div>
+            </div>`;
+        });
     }
 
     // ── Statut prisonnier ──

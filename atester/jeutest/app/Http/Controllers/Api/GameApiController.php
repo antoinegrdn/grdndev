@@ -730,6 +730,21 @@ class GameApiController extends Controller
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
+        // Auto-move followers if current character is a group leader
+        try {
+            $gm = \App\Models\MilitaryGroupMember::with('group.members.character')
+                ->where('character_id', $character->id)
+                ->first();
+            if ($gm && (int) $gm->group->leader_character_id === (int) $character->id) {
+                foreach ($gm->group->members as $member) {
+                    if (! $member->follow_leader || (int) $member->character_id === (int) $character->id) continue;
+                    try {
+                        app(MovementService::class)->start($member->character, (float) $data['x'], (float) $data['y'], $data['mode'] ?? 'walk');
+                    } catch (\Throwable) {}
+                }
+            }
+        } catch (\Throwable) {}
+
         return response()->json(['movement' => $movement]);
     }
 
@@ -985,6 +1000,7 @@ class GameApiController extends Controller
         $group           = $groupMembership?->group;
 
         $activeCombat = null;
+        $recentCombats = [];
         if ($group) {
             $log = \App\Models\CombatLog::where('status', 'active')
                 ->where(fn ($q) => $q
@@ -1005,16 +1021,36 @@ class GameApiController extends Controller
                     'action_type'   => $log->action_type,
                 ];
             }
+
+            $recentCombats = \App\Models\CombatLog::where('status', 'finished')
+                ->where(fn ($q) => $q
+                    ->where('attacker_group_id', $group->id)
+                    ->orWhere('defender_group_id', $group->id)
+                )
+                ->with(['attackerGroup', 'defenderGroup'])
+                ->orderByDesc('updated_at')
+                ->limit(5)
+                ->get()
+                ->map(fn ($cl) => [
+                    'id'          => $cl->id,
+                    'winner'      => $cl->winner,
+                    'type'        => $cl->action_type,
+                    'attacker'    => $cl->attackerGroup?->name,
+                    'defender'    => $cl->defenderGroup?->name,
+                    'rounds'      => $cl->details['rounds'] ?? [],
+                    'finished_at' => $cl->updated_at?->toISOString(),
+                ])->values()->all();
         }
 
         return [
-            'army'          => $armyMembership
+            'army'           => $armyMembership
                 ? $armySvc->armyPayload($armyMembership->army->load(['members.character', 'groups.members.character', 'groups.leader']), $character)
                 : null,
-            'group'         => $group
+            'group'          => $group
                 ? $armySvc->groupPayload($group->load(['members.character', 'leader']), $character)
                 : null,
             'active_combat'  => $activeCombat,
+            'recent_combats' => $recentCombats,
             'nearby_groups'  => $this->nearbyMilitaryGroups($character, $group),
         ];
     }
@@ -1052,6 +1088,8 @@ class GameApiController extends Controller
                 'army_name'    => $g->army?->name,
                 'leader_name'  => $g->leader?->name,
                 'member_count' => $g->members->count(),
+                'px'           => (float) ($g->leader?->precise_x ?? $g->leader?->x ?? 0),
+                'py'           => (float) ($g->leader?->precise_y ?? $g->leader?->y ?? 0),
             ])->values()->all();
     }
 
