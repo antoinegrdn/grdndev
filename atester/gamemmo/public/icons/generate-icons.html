@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Generate PWA Icons</title>
+    <style>
+        body { font-family: sans-serif; padding: 2rem; background: #f3f4f6; }
+        h2 { margin-bottom: 1rem; }
+        canvas { display: none; }
+        .btn { padding: .5rem 1.5rem; background: #4f46e5; color: white; border: none;
+               border-radius: 8px; cursor: pointer; font-size: 1rem; margin-bottom: 1rem; }
+        .status { color: #15803d; font-weight: 600; margin-top: 1rem; }
+        ol { color: #374151; line-height: 2; }
+    </style>
+</head>
+<body>
+    <h2>🏠 Life Manager – Générateur d'icônes PWA</h2>
+    <p>Cliquez sur le bouton pour générer et télécharger toutes les icônes PNG nécessaires.</p>
+    <p style="color:#6b7280;font-size:.9rem">Placez les fichiers téléchargés dans <code>public/icons/</code></p>
+
+    <button class="btn" onclick="generateAll()">⬇️ Générer toutes les icônes</button>
+    <div id="status"></div>
+
+    <canvas id="canvas"></canvas>
+    <img id="svgImg" src="icon.svg" style="display:none" crossorigin="anonymous">
+
+    <script>
+    const sizes = [72, 96, 128, 144, 152, 192, 384, 512];
+
+    function generateAll() {
+        const img = document.getElementById('svgImg');
+        const status = document.getElementById('status');
+
+        if (!img.complete || img.naturalWidth === 0) {
+            img.onload = () => generateAll();
+            status.textContent = 'Chargement du SVG…';
+            return;
+        }
+
+        let count = 0;
+        sizes.forEach((size, i) => {
+            setTimeout(() => {
+                const canvas = document.getElementById('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, size, size);
+                ctx.drawImage(img, 0, 0, size, size);
+
+                canvas.toBlob(blob => {
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `icon-${size}.png`;
+                    a.click();
+                    count++;
+                    status.textContent = `${count}/${sizes.length} icônes générées…`;
+                    if (count === sizes.length) {
+                        status.textContent = `✅ ${sizes.length} icônes téléchargées ! Placez-les dans public/icons/`;
+                    }
+                }, 'image/png');
+            }, i * 200);
+        });
+    }
+    </script>
+</body>
+</html>
