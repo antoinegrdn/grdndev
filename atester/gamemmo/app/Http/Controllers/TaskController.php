@@ -107,6 +107,31 @@ class TaskController extends Controller
                 $this->addPoints($this->household(), $task->assigned_to, $task->points);
             }
 
+            // XP RPG : 1 min = 1 XP, une seule fois par tâche
+            if (! $task->xp_rewarded && $task->duration_minutes > 0) {
+                $assignedUser = \App\Models\User::find($task->assigned_to);
+                if ($assignedUser?->character) {
+                    $levelBefore = $assignedUser->character->level;
+                    $assignedUser->character->addXp($task->duration_minutes);
+                    $updateData['xp_rewarded'] = true;
+                    $levelAfter = $assignedUser->character->fresh()->level;
+
+                    if ($levelAfter > $levelBefore) {
+                        session()->flash('xp_gain', [
+                            'xp'        => $task->duration_minutes,
+                            'level_up'  => true,
+                            'new_level' => $levelAfter,
+                            'hero'      => $assignedUser->character->hero_name,
+                        ]);
+                    } else {
+                        session()->flash('xp_gain', [
+                            'xp'       => $task->duration_minutes,
+                            'level_up' => false,
+                        ]);
+                    }
+                }
+            }
+
             // Si récurrente : créer la prochaine occurrence
             if ($task->is_recurring && $task->recurring_frequency) {
                 $this->createNextRecurrence($task);
@@ -315,6 +340,8 @@ class TaskController extends Controller
             'due_date'            => $nextDue,
             'due_time'            => $task->due_time,
             'points'              => $task->points,
+            'duration_minutes'    => $task->duration_minutes,
+            'xp_rewarded'         => false,
             'is_daily'            => $task->is_daily,
             'is_recurring'        => true,
             'recurring_frequency' => $task->recurring_frequency,

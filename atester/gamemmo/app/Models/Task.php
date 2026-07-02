@@ -16,6 +16,7 @@ class Task extends Model
         'priority', 'subject', 'due_date', 'due_time',
         'points', 'is_daily', 'daily_completed_at',
         'is_recurring', 'recurring_frequency', 'recurring_interval', 'recurring_days',
+        'duration_minutes', 'xp_rewarded',
     ];
 
     protected $casts = [
@@ -25,6 +26,8 @@ class Task extends Model
         'is_recurring'        => 'boolean',
         'recurring_days'      => 'array',
         'recurring_interval'  => 'integer',
+        'duration_minutes'    => 'integer',
+        'xp_rewarded'         => 'boolean',
     ];
 
     public function dueDateTimeFormatted(): string

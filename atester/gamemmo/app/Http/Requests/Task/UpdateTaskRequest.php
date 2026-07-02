@@ -20,6 +20,7 @@ class UpdateTaskRequest extends FormRequest
             'assigned_to'          => 'nullable|exists:users,id',
             'status'               => 'required|in:pending,in_progress,done',
             'points'               => 'nullable|integer|min:0|max:1000',
+            'duration_minutes'     => 'nullable|integer|min:1|max:1440',
             'is_daily'             => 'boolean',
             'is_recurring'         => 'boolean',
             'recurring_frequency'  => 'nullable|in:daily,weekly,monthly',

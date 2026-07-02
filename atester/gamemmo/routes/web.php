@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BudgetController;
+use App\Http\Controllers\CharacterController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
@@ -53,6 +54,10 @@ Route::middleware('auth')->group(function () {
 // App (auth + email vérifié requis)
 Route::middleware(['auth', 'verified'])->group(function () {
 
+    // Création du héros (avant tout le reste)
+    Route::get('/character/create', [CharacterController::class, 'create'])->name('character.create');
+    Route::post('/character',       [CharacterController::class, 'store'])->name('character.store');
+
     // Dashboard
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 
@@ -66,8 +71,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/profile',  [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile',  [ProfileController::class, 'update'])->name('profile.update');
 
-    // Routes nécessitant un foyer actif
-    Route::middleware('requires_household')->group(function () {
+    // Routes nécessitant un héros + un foyer
+    Route::middleware(['requires_character', 'requires_household'])->group(function () {
 
         // Household settings
         Route::get('/household/settings',         [HouseholdController::class, 'settings'])->name('household.settings');

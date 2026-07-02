@@ -153,6 +153,43 @@ $inAdmin   = request()->routeIs('documents.*','expenses.*','reminders.*','budget
 
 {{-- Main --}}
 <div id="main-content">
+    {{-- Barre héros --}}
+    @if(auth()->user()->character)
+    @php $hero = auth()->user()->character; @endphp
+    <div class="hero-bar d-flex align-items-center gap-3 px-4 py-1" style="background:#0a0804;border-bottom:2px solid #7a6010;">
+        <span style="font-family:'Press Start 2P',monospace;font-size:.38rem;color:#f0d060;white-space:nowrap">
+            {{ $hero->role_icon }} {{ $hero->hero_name }}
+        </span>
+        <span style="font-family:'VT323',monospace;font-size:.85rem;color:#c0a878;white-space:nowrap">
+            Niv.{{ $hero->level }}
+        </span>
+        {{-- HP --}}
+        <div class="d-flex align-items-center gap-1 flex-shrink-0" title="Points de Vie">
+            <span style="font-family:'VT323',monospace;font-size:.8rem;color:#c03030">HP</span>
+            <div style="width:60px;height:8px;background:#3a0808;border:1px solid #8b1a1a">
+                <div style="width:{{ $hero->hp_percent }}%;height:100%;background:#c03030"></div>
+            </div>
+            <span style="font-family:'VT323',monospace;font-size:.75rem;color:#c03030">{{ $hero->hp }}/{{ $hero->hp_max }}</span>
+        </div>
+        {{-- Mana --}}
+        <div class="d-flex align-items-center gap-1 flex-shrink-0" title="Mana">
+            <span style="font-family:'VT323',monospace;font-size:.8rem;color:#4060c0">MP</span>
+            <div style="width:60px;height:8px;background:#080838;border:1px solid #2030a0">
+                <div style="width:{{ $hero->mana_percent }}%;height:100%;background:#4060c0"></div>
+            </div>
+            <span style="font-family:'VT323',monospace;font-size:.75rem;color:#4060c0">{{ $hero->mana }}/{{ $hero->mana_max }}</span>
+        </div>
+        {{-- XP --}}
+        <div class="d-flex align-items-center gap-1 flex-grow-1" title="Expérience">
+            <span style="font-family:'VT323',monospace;font-size:.8rem;color:#c8a030">XP</span>
+            <div style="flex:1;height:8px;background:#2d2010;border:1px solid #7a6010;min-width:40px;max-width:120px">
+                <div style="width:{{ $hero->xp_percent }}%;height:100%;background:#c8a030"></div>
+            </div>
+            <span style="font-family:'VT323',monospace;font-size:.75rem;color:#c8a030">{{ $hero->xp }}/{{ $hero->xp_next_level }}</span>
+        </div>
+    </div>
+    @endif
+
     {{-- Topbar --}}
     <div class="topbar d-flex align-items-center justify-content-between">
         <button class="btn btn-sm btn-light d-md-none" id="sidebarToggle">
@@ -222,6 +259,19 @@ $inAdmin   = request()->routeIs('documents.*','expenses.*','reminders.*','budget
                 <i class="bi bi-check-circle me-2"></i>{{ session('success') }}
                 <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
             </div>
+        @endif
+        @if(session('xp_gain'))
+        @php $xp = session('xp_gain'); @endphp
+        <div class="alert alert-dismissible fade show py-2" role="alert"
+             style="background:#1a1208;border:2px solid #c8a030;color:#f0d060;font-family:'VT323',monospace;font-size:1.1rem;">
+            @if($xp['level_up'])
+                ⚔ <strong style="font-family:'Press Start 2P',monospace;font-size:.55rem;color:#f0d060">NIVEAU {{ $xp['new_level'] }} !</strong>
+                &nbsp;+{{ $xp['xp'] }} XP — {{ $xp['hero'] }} monte de niveau ! HP & Mana restaurés !
+            @else
+                ⚔ +{{ $xp['xp'] }} XP — Quête accomplie !
+            @endif
+            <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert" style="filter:invert(1)"></button>
+        </div>
         @endif
         @if($errors->any())
             <div class="alert alert-danger alert-dismissible fade show py-2" role="alert">

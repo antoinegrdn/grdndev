@@ -22,6 +22,11 @@ class User extends Authenticatable implements MustVerifyEmail
         'avatar_color',
     ];
 
+    public function character()
+    {
+        return $this->hasOne(\App\Models\Character::class);
+    }
+
     public function households(): BelongsToMany
     {
         return $this->belongsToMany(Household::class, 'household_user')

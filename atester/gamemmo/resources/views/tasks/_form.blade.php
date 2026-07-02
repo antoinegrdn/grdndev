@@ -77,7 +77,15 @@
         <div class="form-text">Ex : 20:00 pour "vaisselle à 20h"</div>
     </div>
 
-    {{-- Points --}}
+    {{-- Durée (XP) + Points --}}
+    <div class="col-md-7">
+        <label class="form-label fw-semibold">
+            ⏱ Durée estimée <small class="text-muted">(minutes)</small>
+        </label>
+        <input type="number" name="duration_minutes" class="form-control" min="1" max="1440"
+               value="{{ old('duration_minutes', $task?->duration_minutes) }}"
+               placeholder="Ex : 60">
+    </div>
     <div class="col-md-5">
         <label class="form-label fw-semibold">
             Points <i class="bi bi-star-fill text-warning ms-1" style="font-size:.85rem"></i>

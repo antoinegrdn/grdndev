@@ -13,6 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'requires_household' => \App\Http\Middleware\RequiresHousehold::class,
+            'requires_character' => \App\Http\Middleware\RequiresCharacter::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
